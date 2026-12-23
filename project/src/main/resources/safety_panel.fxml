@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/21"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.megahub.client.controller.SafetyPanelController"
+            fitToWidth="true" hbarPolicy="NEVER"
+            styleClass="role-scroll">
+
+    <VBox spacing="12.0">
+        <padding>
+            <Insets top="2.0" right="4.0" bottom="8.0" left="2.0"/>
+        </padding>
+
+        <Label text="Panel Służb Bezpieczeństwa" styleClass="title-md"/>
+        <Label text="Blokady stref, wstrzymania i obsługa incydentów" styleClass="muted-text"/>
+
+        <!-- KPI bezpieczeństwa -->
+        <GridPane hgap="8.0" vgap="8.0">
+            <columnConstraints>
+                <ColumnConstraints percentWidth="33.3"/>
+                <ColumnConstraints percentWidth="33.3"/>
+                <ColumnConstraints percentWidth="33.4"/>
+            </columnConstraints>
+
+            <VBox spacing="2.0" styleClass="kpi-card"
+                  GridPane.columnIndex="0" GridPane.rowIndex="0">
+                <Label text="INCYDENTY" styleClass="kpi-label"/>
+                <Label fx:id="openIncidentsLabel" text="0" styleClass="kpi-value-danger"/>
+            </VBox>
+            <VBox spacing="2.0" styleClass="kpi-card"
+                  GridPane.columnIndex="1" GridPane.rowIndex="0">
+                <Label text="ZABLOKOWANE" styleClass="kpi-label"/>
+                <Label fx:id="blockedZonesLabel" text="0" styleClass="kpi-value-warn"/>
+            </VBox>
+            <VBox spacing="2.0" styleClass="kpi-card"
+                  GridPane.columnIndex="2" GridPane.rowIndex="0">
+                <Label text="WSTRZYMANE" styleClass="kpi-label"/>
+                <Label fx:id="holdsActiveLabel" text="0" styleClass="kpi-value-danger"/>
+            </VBox>
+        </GridPane>
+
+        <Separator/>
+
+        <!-- Tabela aktywnych incydentów -->
+        <VBox spacing="6.0">
+            <Label text="Aktywne incydenty" styleClass="section-title"/>
+            <TableView fx:id="incidentsTable" prefHeight="170.0">
+                <columns>
+                    <TableColumn fx:id="colIncidentId" text="ID" prefWidth="52.0"/>
+                    <TableColumn fx:id="colIncidentType" text="Typ" prefWidth="90.0"/>
+                    <TableColumn fx:id="colIncidentTarget" text="Cel" prefWidth="84.0"/>
+                    <TableColumn fx:id="colIncidentState" text="Stan" prefWidth="98.0"/>
+                </columns>
+            </TableView>
+            <Button fx:id="resolveIncidentButton" text="Oznacz wybrany incydent jako rozwiązany"
+                    maxWidth="Infinity" onAction="#handleResolveIncident" styleClass="btn-secondary"/>
+        </VBox>
+
+        <!-- Blokowanie dróg i węzłów -->
+        <VBox spacing="8.0" styleClass="card-compact">
+            <Label text="Blokada drogi / węzła" styleClass="section-title"/>
+            <ComboBox fx:id="zoneTargetCombo" editable="true"
+                      promptText="ID drogi lub węzła (np. ROAD_N2)" maxWidth="Infinity"/>
+            <ComboBox fx:id="blockReasonCombo" promptText="Wybierz przyczynę blokady..."
+                      maxWidth="Infinity"/>
+            <HBox spacing="8.0">
+                <Button fx:id="blockZoneButton" text="Zablokuj strefę"
+                        maxWidth="Infinity" HBox.hgrow="ALWAYS"
+                        onAction="#handleBlockZone" styleClass="btn-danger"/>
+                <Button fx:id="unblockZoneButton" text="Odblokuj strefę"
+                        maxWidth="Infinity" HBox.hgrow="ALWAYS"
+                        onAction="#handleUnblockZone" styleClass="btn-success"/>
+            </HBox>
+        </VBox>
+
+        <!-- Wstrzymanie obsługi -->
+        <VBox spacing="8.0" styleClass="card-compact">
+            <Label text="Wstrzymanie obsługi (Safety Hold)" styleClass="section-title"/>
+            <ComboBox fx:id="planHoldCombo" promptText="Wybierz plan obsługi..."
+                      maxWidth="Infinity"/>
+            <TextField fx:id="holdReasonField" promptText="Powód (np. wyciek paliwa przy skrzydle)"/>
+            <HBox spacing="8.0">
+                <Button fx:id="holdButton" text="WSTRZYMAJ"
+                        maxWidth="Infinity" HBox.hgrow="ALWAYS"
+                        onAction="#handleHoldTurnaround" styleClass="btn-danger"/>
+                <Button fx:id="resumeButton" text="Wznów obsługę"
+                        maxWidth="Infinity" HBox.hgrow="ALWAYS"
+                        onAction="#handleResumeTurnaround" styleClass="btn-success"/>
+            </HBox>
+        </VBox>
+    </VBox>
+</ScrollPane>
