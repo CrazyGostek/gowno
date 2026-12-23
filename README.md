@@ -4,6 +4,8 @@ Symulator obsługi samolotów na płycie lotniska (Java 21, JavaFX, Maven).
 
 ## Uruchomienie
 
+Program można uruchomić od etapu 2.
+
 1. W IntelliJ: **File → Open**, wybierz `project/pom.xml`, potem **Open as Project**.
 2. Ustaw JDK 21 lub nowsze i poczekaj na pobranie bibliotek.
 3. Uruchom klasę `lotnisko.gui.Launcher`.
@@ -12,10 +14,10 @@ Symulator obsługi samolotów na płycie lotniska (Java 21, JavaFX, Maven).
 
 Najpierw powstał prototyp całości (gałąź `gowno`). Na gałęzi `etapy` projekt jest składany po kolei.
 
-| Etap | Co wchodzi | Najważniejsze klasy | Stan |
+| Etap | Co wchodzi | Najważniejsze pliki | Stan |
 |---|---|---|---|
-| 1. Mapa płyty | pas startowy, drogi, stanowiska i wyznaczanie najkrótszej trasy | `AirportMap`, `Road`, `Node`, `MapView` | gotowe |
-| 2. Symulacja | samoloty lądują i odlatują, a pojazdy obsługują je według planu | `Simulation`, `Scheduler`, `ServicePlan`, `Vehicle` | w planie |
+| 1. Wygląd okien | pliki FXML wszystkich okien, jeszcze bez kodu Java | `resources/lotnisko/fxml` | gotowe |
+| 2. Mapa i symulacja | mapa płyty, wyznaczanie tras, samoloty i pojazdy | `AirportMap`, `Simulation`, `Scheduler`, `Vehicle` | w planie |
 | 3. Logowanie i koordynator | konta, panel koordynatora płyty, statystyki opóźnień | `LoginService`, `CoordinatorPanel`, `Statistics` | w planie |
 | 4. Technik i usterki | panel operatora, zgłaszanie usterek, wysyłanie ekip technicznych | `OperatorPanel`, `RepairService`, `ServiceCar` | w planie |
 | 5. Służby bezpieczeństwa | zagrożenia na drogach, blokady i wznowienie po kontroli | `SafetyPanel`, `Incident`, `Restrictable` | w planie |
