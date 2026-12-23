@@ -559,11 +559,11 @@ class MapView extends Pane {
         String text = place.getName();
         if (place.isRestricted()) {
             text += "\nZablokowane: " + place.getReason();
-        } else {
+        } else if (!(item instanceof Road road && road.isHazardous())) {
             text += "\nOtwarte";
         }
         if (item instanceof Road road && road.isHazardous()) {
-            text += "\nZgłoszone zagrożenie - pojazdy zwalniają";
+            text += "\nZgłoszone zagrożenie - przejazd zamknięty";
         }
         return text;
     }

@@ -26,12 +26,12 @@ public class AirportMap {
     private static final double SOUTH_ROAD_Y = 450;
     private static final double STAND_Y = 320;
     private static final int STAND_COUNT = 6;
-    /** Droga z zagrożeniem jest traktowana jak trzy razy dłuższa. */
-    private static final double HAZARD_COST = 3;
 
     private final List<Node> nodes = new ArrayList<>();
     private final List<Road> roads = new ArrayList<>();
     private final List<Stand> stands = new ArrayList<>();
+    /** Droga północna, którą samolot przecina w drodze na stanowisko. */
+    private final Map<Stand, Road> crossings = new HashMap<>();
     private final Apron apron = new Apron();
 
     private final Node depot;
@@ -58,7 +58,9 @@ public class AirportMap {
             addRoad("Droga południowa " + (2 * i + 1), south[i], junction);
             addRoad("Droga południowa " + (2 * i + 2), junction, south[i + 1]);
             addRoad("Dojazd " + code, junction, access);
-            stands.add(new Stand(code, new Point(x, STAND_Y), access));
+            Stand stand = new Stand(code, new Point(x, STAND_Y), access);
+            stands.add(stand);
+            crossings.put(stand, getRoad(north[i], north[i + 1]));
         }
         depot = addNode("Baza pojazdów", 120, 555);
         sortingBay = addNode("Sortownia i catering", 600, 508);
@@ -80,7 +82,7 @@ public class AirportMap {
 
     /**
      * Sprawdzenie przejezdności dróg: najkrótsza trasa (algorytm Dijkstry)
-     * omijająca zablokowane odcinki. Pusty wynik oznacza brak przejazdu.
+     * omijająca odcinki zablokowane i z zagrożeniem. Pusty wynik oznacza brak przejazdu.
      */
     public Optional<Route> findRoute(Node start, Node target) {
         record Step(Node node, double cost) {
@@ -101,11 +103,11 @@ public class AirportMap {
                 continue;
             }
             for (Road road : roads) {
-                if (!road.touches(node) || road.isRestricted()) {
+                if (!road.touches(node) || !road.isOpen()) {
                     continue;
                 }
                 Node next = road.getOtherEnd(node);
-                double cost = costs.get(node) + road.getLength() * (road.isHazardous() ? HAZARD_COST : 1);
+                double cost = costs.get(node) + road.getLength();
                 if (cost < costs.getOrDefault(next, Double.MAX_VALUE)) {
                     costs.put(next, cost);
                     previous.put(next, node);
@@ -134,11 +136,36 @@ public class AirportMap {
     public boolean isPassable(List<Node> path) {
         for (int i = 1; i < path.size(); i++) {
             Road road = getRoad(path.get(i - 1), path.get(i));
-            if (road == null || road.isRestricted()) {
+            if (road == null || !road.isOpen()) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** Czy samolot może przeciąć drogę północną przed tym stanowiskiem. */
+    public boolean isCrossingOpen(Stand stand) {
+        return crossings.get(stand).isOpen();
+    }
+
+    /** Czy samolot jest jeszcze między drogą kołowania a drogą północną. */
+    public static boolean isBeforeCrossing(Point position) {
+        return position.y() < NORTH_ROAD_Y;
+    }
+
+    /**
+     * Zamknięta droga, na której stoi pojazd, jeśli do jej środka jeszcze nie dojechał
+     * (znak zagrożenia jest na środku). W innych przypadkach null.
+     */
+    public Road getClosedRoadAhead(Vehicle vehicle) {
+        Node next = vehicle.getAnchor();
+        for (Road road : roads) {
+            if (!road.isOpen() && road.touches(next) && road.contains(vehicle.getPosition())
+                    && vehicle.getPosition().distanceTo(next.getPosition()) > road.getLength() / 2) {
+                return road;
+            }
+        }
+        return null;
     }
 
     public Road getRoad(Node a, Node b) {

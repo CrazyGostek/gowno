@@ -83,6 +83,12 @@ public abstract class Vehicle {
         route.addAll(newRoute.nodes());
     }
 
+    /** Zawraca do węzła, z którego pojazd wyjechał; dalszą trasę trzeba wyznaczyć od nowa. */
+    public void turnBack(Node node) {
+        route.clear();
+        lastNode = node;
+    }
+
     /** Zatrzymuje pojazd w miejscu, w którym jest. */
     public void stop() {
         lastNode = getAnchor();
@@ -214,10 +220,6 @@ public abstract class Vehicle {
 
     public VehicleStatus getStatus() {
         return status;
-    }
-
-    public Node getLastNode() {
-        return lastNode;
     }
 
     public List<Node> getRoute() {

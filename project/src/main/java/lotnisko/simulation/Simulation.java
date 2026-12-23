@@ -135,8 +135,10 @@ public class Simulation {
                     }
                 }
                 case TAXIING_IN -> {
-                    // przed zablokowanym stanowiskiem samolot czeka na drodze kołowania
-                    boolean mustWait = plane.getPathLength() == 1 && plane.getStand().isRestricted();
+                    // przed zablokowanym stanowiskiem lub zagrożeniem samolot czeka na drodze kołowania
+                    boolean mustWait = plane.getPathLength() == 1 && (plane.getStand().isRestricted()
+                            || AirportMap.isBeforeCrossing(plane.getPosition())
+                            && !map.isCrossingOpen(plane.getStand()));
                     if (!mustWait && plane.move(TAXI_SPEED * dt)) {
                         parkAircraft(plane, TURNAROUND);
                     }
@@ -167,7 +169,7 @@ public class Simulation {
             return;
         }
         for (Stand stand : map.getStands()) {
-            if (stand.isFree()) {
+            if (stand.isFree() && map.isCrossingOpen(stand)) {
                 stand.setAircraft(plane);
                 plane.setStand(stand);
                 plane.setStatus(AircraftStatus.LANDING);
@@ -217,7 +219,7 @@ public class Simulation {
             switch (vehicle.getStatus()) {
                 case IDLE -> scheduler.sendHome(vehicle);
                 case DRIVING -> {
-                    if (vehicle.move(currentSpeed(vehicle, weather) * dt)) {
+                    if (vehicle.move(vehicle.getSpeed(weather) * dt)) {
                         if (vehicle.getOperator() == null) {
                             beginWork(vehicle);
                         } else {
@@ -226,7 +228,7 @@ public class Simulation {
                     }
                 }
                 case RETURNING -> {
-                    if (vehicle.move(currentSpeed(vehicle, weather) * dt)) {
+                    if (vehicle.move(vehicle.getSpeed(weather) * dt)) {
                         vehicle.park();
                     }
                 }
@@ -243,17 +245,6 @@ public class Simulation {
                 }
             }
         }
-    }
-
-    private double currentSpeed(Vehicle vehicle, Weather weather) {
-        double speed = vehicle.getSpeed(weather);
-        if (!vehicle.getRoute().isEmpty()) {
-            Road road = map.getRoad(vehicle.getLastNode(), vehicle.getAnchor());
-            if (road != null && road.isHazardous()) {
-                speed *= 0.35;
-            }
-        }
-        return speed;
     }
 
     private void beginWork(Vehicle vehicle) {
@@ -293,6 +284,10 @@ public class Simulation {
         }
         if (environment.getWeather().stopsRampWork()) {
             return DelayCause.WEATHER;
+        }
+        if (task.getType() == TaskType.PUSHBACK && !AirportMap.isBeforeCrossing(plane.getPosition())
+                && !map.isCrossingOpen(plane.getStand())) {
+            return DelayCause.NO_ROUTE;
         }
         if (task.getType() == TaskType.PUSHBACK && task.getProgress() == 0 && isTaxiwayBusy(plane)) {
             return DelayCause.TAXIWAY;
@@ -439,7 +434,7 @@ public class Simulation {
         return all;
     }
 
-    /** Zagrożenie na drodze; jedna droga może mieć tylko jedno otwarte zgłoszenie. */
+    /** Zagrożenie zamyka drogę, a kolejka jest przeplanowana; jedna droga może mieć tylko jedno otwarte zgłoszenie. */
     public boolean reportIncident(Road road, String description) {
         if (road.isHazardous()) {
             return false;
@@ -447,6 +442,7 @@ public class Simulation {
         incidents.add(new Incident(road, description, time));
         statistics.countIncident();
         log(EventLevel.WARNING, "Zagrożenie: " + description + " - " + road.getName());
+        scheduler.replan("zagrożenie");
         return true;
     }
 

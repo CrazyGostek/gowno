@@ -193,6 +193,71 @@ public class SimulationTest {
         assertFalse(road.isHazardous());
     }
 
+    /** Na każdej drodze po kolei: nic nie przejeżdża przez środek, gdzie leży zagrożenie. */
+    @Test
+    public void nothingCrossesHazard() {
+        for (int i = 0; i < map.getRoads().size(); i++) {
+            setUp();
+            simulation.step(3 + i % 5);
+            Road road = map.getRoads().get(i);
+            simulation.reportIncident(road, "test");
+            Point a = road.getFrom().getPosition();
+            Point b = road.getTo().getPosition();
+            Point hazard = new Point((a.x() + b.x()) / 2, (a.y() + b.y()) / 2);
+            for (double t = 0; t < 40; t += 0.02) {
+                simulation.step(0.02);
+                for (Vehicle vehicle : simulation.getVehicles()) {
+                    assertTrue(vehicle + " na: " + road, vehicle.getPosition().distanceTo(hazard) > 3);
+                }
+                for (Aircraft plane : simulation.getAircraft()) {
+                    assertTrue(plane + " na: " + road, plane.getPosition().distanceTo(hazard) > 3);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void vehicleTurnsBackBeforeHazard() {
+        Road road = road("Droga południowa 1");
+        Point start = road.getFrom().getPosition();
+        runUntil(() -> simulation.getVehicles().stream().anyMatch(v -> v.getStatus() == VehicleStatus.DRIVING
+                && road.contains(v.getPosition()) && v.getPosition().distanceTo(start) > 1), 10);
+        Vehicle vehicle = simulation.getVehicles().stream().filter(v -> v.getStatus() == VehicleStatus.DRIVING
+                && road.contains(v.getPosition()) && v.getPosition().distanceTo(start) > 1).findFirst().orElseThrow();
+        ServiceTask task = vehicle.getTask();
+        assertTrue(vehicle.getPosition().distanceTo(start) < road.getLength() / 2);
+        simulation.reportIncident(road, "test");
+        assertSame(road.getFrom(), vehicle.getAnchor());
+        assertSame(task, vehicle.getTask());
+        runUntil(task::isDone, 60);
+    }
+
+    @Test
+    public void aircraftAvoidsStandBehindHazard() {
+        simulation.reportIncident(road("Droga północna 1"), "test");
+        simulation.getEnvironment().addArrival();
+        runUntil(() -> simulation.countAircraft(AircraftStatus.LANDING) == 1, 5);
+        assertNull("S1 jest za zagrożeniem", map.getStands().get(0).getAircraft());
+        assertNotNull(map.getStands().get(2).getAircraft());
+    }
+
+    @Test
+    public void pushbackWaitsUntilHazardIsRemoved() {
+        Aircraft plane = simulation.getAircraft().get(0);
+        Road crossing = road("Droga północna 2");
+        assertEquals("S2", plane.getStand().getCode());
+        simulation.step(20);
+        simulation.reportIncident(crossing, "test");
+        ServiceTask pushback = plane.getPlan().find(TaskType.PUSHBACK);
+        runUntil(pushback::isReady, 40);
+        assertEquals(DelayCause.NO_ROUTE, simulation.getScheduler().getWaitingCause(pushback));
+        simulation.restrict(crossing, "sprzątanie");
+        simulation.step(9);
+        assertEquals(0, pushback.getProgress(), 0);
+        simulation.release(crossing);
+        runUntil(pushback::isDone, 30);
+    }
+
     /** Doba z losową pogodą, usterkami i blokadami: nic nie może się zakleszczyć. */
     @Test
     public void longRandomRunKeepsMoving() {

@@ -100,7 +100,7 @@ class SafetyPanel extends RolePanel {
     private String incidentDetail(Incident incident) {
         String since = "Zgłoszono " + Simulation.formatTime(incident.getReportedAt()) + ", ";
         if (!incident.getRoad().isRestricted()) {
-            return since + "droga nadal otwarta";
+            return since + "zablokuj drogę, żeby zacząć sprzątanie";
         }
         return since + (incident.isCleaned() ? "posprzątane, czeka na kontrolę"
                 : "sprzątanie jeszcze " + Ui.minutes(incident.getCleanupLeft()));

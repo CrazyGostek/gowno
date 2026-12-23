@@ -1,6 +1,7 @@
 package lotnisko.simulation;
 
 import lotnisko.model.Aircraft;
+import lotnisko.model.Road;
 import lotnisko.model.Route;
 import lotnisko.model.ServiceTask;
 import lotnisko.model.TaskStatus;
@@ -120,13 +121,18 @@ public class Scheduler {
     }
 
     /**
-     * Dynamiczne przeplanowanie: pojazdy omijają zablokowane drogi, a zadania
+     * Dynamiczne przeplanowanie: pojazdy omijają zamknięte drogi, a zadania
      * wstrzymane lub nieosiągalne wracają do kolejki.
      */
     public void replan(String reason) {
         int rerouted = 0;
         int released = 0;
         for (Vehicle vehicle : simulation.getVehicles()) {
+            Road closed = simulation.getMap().getClosedRoadAhead(vehicle);
+            if (closed != null) {
+                vehicle.turnBack(closed.getOtherEnd(vehicle.getAnchor()));
+            }
+            boolean needsRoute = closed != null || !simulation.getMap().isPassable(vehicle.getRoute());
             if (vehicle.getStatus() == VehicleStatus.DRIVING) {
                 ServiceTask task = vehicle.getTask();
                 Optional<Route> route = findRoute(task, vehicle);
@@ -134,12 +140,11 @@ public class Scheduler {
                     task.returnToQueue();
                     vehicle.stop();
                     released++;
-                } else if (!simulation.getMap().isPassable(vehicle.getRoute())) {
+                } else if (needsRoute) {
                     vehicle.setRoute(route.get());
                     rerouted++;
                 }
-            } else if (vehicle.getStatus() == VehicleStatus.RETURNING
-                    && !simulation.getMap().isPassable(vehicle.getRoute())) {
+            } else if (vehicle.getStatus() == VehicleStatus.RETURNING && needsRoute) {
                 vehicle.stop();
                 sendHome(vehicle);
             }
