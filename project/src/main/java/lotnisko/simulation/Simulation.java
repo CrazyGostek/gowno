@@ -20,6 +20,7 @@ public class Simulation {
     private static final double TAXI_SPEED = 200;
     /** Planowany czas od zatrzymania na stanowisku do odlotu. */
     private static final double TURNAROUND = 55;
+    private static final double REPAIR_TIME = 8;
     private static final int MAX_EVENTS = 200;
 
     private final AirportMap map = new AirportMap();
@@ -29,6 +30,7 @@ public class Simulation {
     private final List<SimulationListener> listeners = new ArrayList<>();
     private final Statistics statistics = new Statistics();
     private final Scheduler scheduler = new Scheduler(this);
+    private final RepairService repairService = new RepairService(this);
     private final EnvironmentSimulator environment;
 
     private double time = 6 * 60;
@@ -89,6 +91,7 @@ public class Simulation {
             minutes -= dt;
             time += dt;
             environment.update(dt);
+            repairService.update(dt);
             updateAircraft(dt);
             if (autoDispatch) {
                 scheduler.dispatchAll();
@@ -195,7 +198,11 @@ public class Simulation {
                 case IDLE -> scheduler.sendHome(vehicle);
                 case DRIVING -> {
                     if (vehicle.move(vehicle.getSpeed() * dt)) {
-                        beginWork(vehicle);
+                        if (vehicle.getOperator() == null) {
+                            beginWork(vehicle);
+                        } else {
+                            vehicle.waitForOperator();
+                        }
                     }
                 }
                 case RETURNING -> {
@@ -204,6 +211,14 @@ public class Simulation {
                     }
                 }
                 case WORKING -> work(vehicle, dt);
+                case BROKEN -> {
+                    // czeka na ekipę techniczną
+                }
+                case WAITING_FOR_OPERATOR -> {
+                    if (vehicle.getOperator() == null) {
+                        beginWork(vehicle);
+                    }
+                }
             }
         }
     }
@@ -274,6 +289,7 @@ public class Simulation {
         for (ServiceTask task : scheduler.getActiveTasks()) {
             DelayCause cause = switch (task.getVehicle().getStatus()) {
                 case DRIVING -> DelayCause.DRIVING;
+                case WAITING_FOR_OPERATOR -> DelayCause.NO_OPERATOR;
                 default -> getHaltCause(task);
             };
             if (cause != null) {
@@ -305,6 +321,44 @@ public class Simulation {
     public void raisePriority(Aircraft plane) {
         plane.setPriority(plane.getPriority() + 1);
         scheduler.replan("priorytet dla " + plane.getFlight());
+    }
+
+    // --- Operator / Technik ---
+
+    /** Operator przejmuje pojazd: odtąd to on rozpoczyna zadania tego pojazdu. */
+    public void takeOver(Vehicle vehicle, String operator) {
+        if (vehicle.getOperator() != null) {
+            throw new IllegalStateException(vehicle + " ma już operatora");
+        }
+        vehicle.setOperator(operator);
+        log(EventLevel.INFO, operator + " przejmuje pojazd " + vehicle);
+    }
+
+    public void giveBack(Vehicle vehicle) {
+        log(EventLevel.INFO, vehicle.getOperator() + " oddaje pojazd " + vehicle);
+        vehicle.setOperator(null);
+    }
+
+    public void startTask(Vehicle vehicle) {
+        if (vehicle.getStatus() != VehicleStatus.WAITING_FOR_OPERATOR) {
+            throw new IllegalStateException(vehicle + " nie czeka na rozpoczęcie zadania");
+        }
+        beginWork(vehicle);
+        log(EventLevel.INFO, vehicle.getOperator() + " rozpoczyna: " + vehicle.getTask());
+    }
+
+    /** Zgłoszenie usterki: zadanie wraca do kolejki, a kolejka jest przeplanowana. */
+    public void reportFault(Vehicle vehicle, String description) {
+        if (vehicle.isBroken()) {
+            return;
+        }
+        ServiceTask interrupted = vehicle.breakDown(description, REPAIR_TIME);
+        if (interrupted != null) {
+            interrupted.returnToQueue();
+        }
+        statistics.countFault();
+        log(EventLevel.WARNING, "Usterka: " + vehicle + " - " + description);
+        scheduler.replan("usterka " + vehicle.getCode());
     }
 
     // --- ruch lotniczy ---
@@ -376,6 +430,10 @@ public class Simulation {
 
     public Scheduler getScheduler() {
         return scheduler;
+    }
+
+    public RepairService getRepairService() {
+        return repairService;
     }
 
     public EnvironmentSimulator getEnvironment() {

@@ -36,6 +36,8 @@ class CoordinatorPanel extends RolePanel {
     @FXML
     private CheckBox autoDispatch;
     @FXML
+    private RepairSection repairs;
+    @FXML
     private ListView<Aircraft> aircraftList;
     @FXML
     private Label planTitle;
@@ -69,6 +71,7 @@ class CoordinatorPanel extends RolePanel {
         Ui.load("coordinator_panel.fxml", this);
         autoPlanning.setSelected(simulation.isAutoPlanning());
         autoDispatch.setSelected(simulation.isAutoDispatch());
+        repairs.connect(simulation, mapView, true, fault -> true, fault -> { });
         Ui.setCells(aircraftList, this::aircraftTitle, this::aircraftDetail);
         Ui.setCells(queueList, ServiceTask::toString, this::queueDetail);
         aircraftList.getSelectionModel().selectedItemProperty().addListener((o, old, plane) -> {
@@ -228,15 +231,17 @@ class CoordinatorPanel extends RolePanel {
         Statistics stats = simulation.getStatistics();
         List<ServiceTask> queue = simulation.getScheduler().getQueue();
         long free = simulation.getVehicles().stream().filter(Vehicle::isAvailable).count();
+        long broken = simulation.getVehicles().stream().filter(Vehicle::isBroken).count();
         punctuality.set(stats.getFlights().isEmpty() ? "-" : Ui.percent(stats.getPunctuality() / 100),
                 "odloty: " + stats.getFlights().size());
         delay.set(Ui.minutes(stats.getAverageDelay()), "na odlot");
         queueSize.set(String.valueOf(queue.size()), "w realizacji: " + simulation.getScheduler().getActiveTasks().size());
-        vehiclesFree.set(free + " z " + simulation.getVehicles().size(), "w bazie i w drodze powrotnej");
+        vehiclesFree.set(free + " z " + simulation.getVehicles().size(), "z usterką: " + broken);
 
         Ui.sync(aircraftList, simulation.getAircraft().stream().filter(Aircraft::isAtStand)
                 .sorted(Comparator.comparing(Aircraft::getScheduledDeparture)).toList());
         Ui.sync(queueList, queue);
+        repairs.refresh();
         refreshPlan();
         refreshDispatch();
         refreshStatistics(stats);
@@ -272,6 +277,6 @@ class CoordinatorPanel extends RolePanel {
         Collections.reverse(last);
         flights.setBars(last);
         counters.setText("Przyloty: " + stats.getArrivals() + "\nWysłane pojazdy: " + stats.getDispatches()
-                + "\nPrzeplanowania: " + stats.getReplans());
+                + "\nPrzeplanowania: " + stats.getReplans() + "\nUsterki sprzętu: " + stats.getFaults());
     }
 }

@@ -2,7 +2,8 @@ package lotnisko.auth;
 
 /** Aktorzy z diagramu przypadków użycia. */
 public enum Role {
-    COORDINATOR("Koordynator Płyty");
+    COORDINATOR("Koordynator Płyty"),
+    OPERATOR("Operator / Technik");
 
     private final String label;
 

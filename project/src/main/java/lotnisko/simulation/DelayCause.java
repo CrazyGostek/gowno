@@ -7,6 +7,7 @@ public enum DelayCause {
     NO_ROUTE("Brak przejazdu"),
     NOT_DISPATCHED("Czeka na wysłanie"),
     DRIVING("Dojazd pojazdu"),
+    NO_OPERATOR("Czeka na operatora"),
     TAXIWAY("Zajęta droga kołowania");
 
     private final String label;

@@ -9,7 +9,7 @@ import java.util.List;
  * Pojazd obsługi. Klasy pochodne określają, jakie zadania pojazd wykonuje,
  * gdzie staje przy samolocie i jak szybko jeździ.
  */
-public abstract class Vehicle {
+public abstract class Vehicle implements Repairable {
     private static final double BASE_SPEED = 120;
 
     private final String code;
@@ -24,7 +24,12 @@ public abstract class Vehicle {
     private Point destination;
     private ServiceTask task;
 
+    private String operator;
+    private String fault;
+    private double repairTime;
+
     private int completedTasks;
+    private int faultCount;
     private double workingTime;
 
     protected Vehicle(String code, Node home, Point parking) {
@@ -68,7 +73,7 @@ public abstract class Vehicle {
         drive(newRoute, parking, VehicleStatus.RETURNING);
     }
 
-    private void drive(Route newRoute, Point target, VehicleStatus newStatus) {
+    protected void drive(Route newRoute, Point target, VehicleStatus newStatus) {
         setRoute(newRoute);
         destination = target;
         status = newStatus;
@@ -128,6 +133,11 @@ public abstract class Vehicle {
         heading = -90;
     }
 
+    public void waitForOperator() {
+        status = VehicleStatus.WAITING_FOR_OPERATOR;
+        heading = -90;
+    }
+
     public void addWorkingTime(double minutes) {
         workingTime += minutes;
     }
@@ -142,12 +152,53 @@ public abstract class Vehicle {
         stop();
     }
 
+    // --- usterki ---
+
+    /** Zgłoszenie usterki; zwraca przerwane zadanie (lub null). */
+    public ServiceTask breakDown(String description, double repairTime) {
+        ServiceTask interrupted = task;
+        stop();
+        fault = description;
+        faultCount++;
+        this.repairTime = repairTime;
+        status = VehicleStatus.BROKEN;
+        return interrupted;
+    }
+
+    @Override
+    public String getFaultName() {
+        return fault + " - " + this;
+    }
+
+    @Override
+    public boolean needsRepair() {
+        return isBroken();
+    }
+
+    @Override
+    public void repair(double minutes) {
+        repairTime -= minutes;
+        if (repairTime <= 0) {
+            fault = null;
+            status = VehicleStatus.IDLE;
+        }
+    }
+
     public boolean isAvailable() {
         return status == VehicleStatus.IDLE || status == VehicleStatus.RETURNING;
     }
 
+    public boolean isBroken() {
+        return status == VehicleStatus.BROKEN;
+    }
+
     public boolean isAtHome() {
         return position.distanceTo(parking) < 1;
+    }
+
+    @Override
+    public double getRepairTime() {
+        return Math.max(0, repairTime);
     }
 
     public String getCode() {
@@ -182,8 +233,24 @@ public abstract class Vehicle {
         return task;
     }
 
+    public String getOperator() {
+        return operator;
+    }
+
+    public void setOperator(String operator) {
+        this.operator = operator;
+    }
+
+    public String getFault() {
+        return fault;
+    }
+
     public int getCompletedTasks() {
         return completedTasks;
+    }
+
+    public int getFaultCount() {
+        return faultCount;
     }
 
     public double getWorkingTime() {

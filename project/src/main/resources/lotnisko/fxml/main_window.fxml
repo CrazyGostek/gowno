@@ -20,6 +20,7 @@
                 <Button text="Zaloguj kolejną osobę" onAction="#loginAnother"/>
                 <Button text="Wyloguj" onAction="#logout"/>
             </HBox>
+            <Label fx:id="alarm" styleClass="alarm" maxWidth="Infinity"/>
         </VBox>
     </top>
     <center>

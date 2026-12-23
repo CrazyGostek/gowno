@@ -40,6 +40,8 @@ class DashboardWindow implements SimulationListener {
     @FXML
     private Label traffic;
     @FXML
+    private Label alarm;
+    @FXML
     private ListView<SimulationEvent> log;
 
     DashboardWindow(AirportApp app, Simulation simulation, User user) {
@@ -76,6 +78,7 @@ class DashboardWindow implements SimulationListener {
     private RolePanel createPanel() {
         return switch (user.role()) {
             case COORDINATOR -> new CoordinatorPanel(simulation, user, mapView);
+            case OPERATOR -> new OperatorPanel(simulation, user, mapView);
         };
     }
 
@@ -119,7 +122,15 @@ class DashboardWindow implements SimulationListener {
         long parked = simulation.countAircraft(AircraftStatus.AT_STAND);
         traffic.setText("Na stanowiskach: " + parked + "/" + simulation.getMap().getStands().size()
                 + "   W powietrzu: " + simulation.countAircraft(AircraftStatus.WAITING_TO_LAND));
+        refreshAlarm();
         panel.refresh();
+    }
+
+    private void refreshAlarm() {
+        long waiting = simulation.getRepairService().countUnattended();
+        alarm.setText("▲ Usterki bez wysłanej ekipy: " + waiting);
+        alarm.setVisible(waiting > 0);
+        alarm.setManaged(waiting > 0);
     }
 
     void show() {

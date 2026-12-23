@@ -13,6 +13,7 @@
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
 <?import lotnisko.gui.BarList?>
+<?import lotnisko.gui.RepairSection?>
 <?import lotnisko.gui.StatTile?>
 <?import lotnisko.model.TaskType?>
 
@@ -36,6 +37,10 @@
                         <Label styleClass="section-title" text="Tryb pracy"/>
                         <CheckBox fx:id="autoPlanning" text="Twórz plany automatycznie" onAction="#changeAutoPlanning"/>
                         <CheckBox fx:id="autoDispatch" text="Wysyłaj pojazdy automatycznie" onAction="#changeAutoDispatch"/>
+                    </VBox>
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Usterki do naprawy"/>
+                        <RepairSection fx:id="repairs"/>
                     </VBox>
                     <VBox styleClass="section" spacing="8">
                         <Label styleClass="section-title" text="Samoloty na stanowiskach"/>

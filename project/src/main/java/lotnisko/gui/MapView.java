@@ -12,6 +12,7 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +40,8 @@ class MapView extends Pane {
             FuelTruck.class, Color.web("#e76624"),
             PassengerBus.class, Color.web("#00a888"),
             CateringTruck.class, Color.web("#d28e05"),
-            PushbackTug.class, Color.web("#9887ef"));
+            PushbackTug.class, Color.web("#9887ef"),
+            ServiceCar.class, Color.web("#c9d1d9"));
 
     /** Płynnie wygładzona pozycja na ekranie. */
     private static class Shown {
@@ -57,6 +59,7 @@ class MapView extends Pane {
     private Consumer<Object> onSelect = item -> {
     };
     private Object selected;
+    private Vehicle ownVehicle;
     private List<Node> previewRoute = List.of();
     private boolean showAllRoutes;
 
@@ -97,6 +100,10 @@ class MapView extends Pane {
         selected = item;
     }
 
+    void setOwnVehicle(Vehicle vehicle) {
+        ownVehicle = vehicle;
+    }
+
     void setPreviewRoute(List<Node> route) {
         previewRoute = route;
     }
@@ -111,7 +118,7 @@ class MapView extends Pane {
 
     /** Element pod kursorem; pojazdy mają pierwszeństwo przed samolotami i drogami. */
     private Object findItem(Point point, boolean onlySelectable) {
-        for (Vehicle vehicle : simulation.getVehicles()) {
+        for (Vehicle vehicle : getAllVehicles()) {
             Shown at = shown.get(vehicle);
             if (at != null && Math.hypot(at.x - point.x(), at.y - point.y()) < 14
                     && (!onlySelectable || selectable.contains(Vehicle.class))) {
@@ -175,7 +182,7 @@ class MapView extends Pane {
         for (Aircraft plane : simulation.getAircraft()) {
             drawAircraft(g, plane, seconds);
         }
-        for (Vehicle vehicle : simulation.getVehicles()) {
+        for (Vehicle vehicle : getAllVehicles()) {
             drawVehicle(g, vehicle, seconds);
         }
         shown.keySet().removeIf(item -> item instanceof Aircraft && !simulation.getAircraft().contains(item));
@@ -304,11 +311,18 @@ class MapView extends Pane {
         g.strokeLine(a.x(), a.y(), b.x(), b.y());
     }
 
+    /** Pojazdy obsługi i ekipy techniczne. */
+    private List<Vehicle> getAllVehicles() {
+        List<Vehicle> all = new ArrayList<>(simulation.getVehicles());
+        all.addAll(simulation.getRepairService().getCrews());
+        return all;
+    }
+
     private void drawRoutes(GraphicsContext g) {
-        for (Vehicle vehicle : simulation.getVehicles()) {
-            boolean important = vehicle == selected;
+        for (Vehicle vehicle : getAllVehicles()) {
+            boolean important = vehicle == selected || vehicle == ownVehicle;
             if (vehicle.getDestination() != null && (important
-                    || showAllRoutes && vehicle.getStatus() == VehicleStatus.DRIVING)) {
+                    || (showAllRoutes || vehicle instanceof ServiceCar) && vehicle.getStatus() == VehicleStatus.DRIVING)) {
                 g.setStroke(colorOf(vehicle).deriveColor(0, 1, 1, important ? 0.95 : 0.4));
                 g.setLineWidth(important ? 4 : 2);
                 g.beginPath();
@@ -409,9 +423,9 @@ class MapView extends Pane {
         Shown at = smooth(vehicle, x, y, vehicle.getHeading(), seconds);
         g.save();
         g.translate(at.x, at.y);
-        if (vehicle == selected) {
+        if (vehicle == ownVehicle || vehicle == selected) {
             g.setStroke(SELECTION);
-            g.setLineWidth(2);
+            g.setLineWidth(vehicle == ownVehicle ? 3 : 2);
             g.strokeOval(-17, -17, 34, 34);
         }
         g.rotate(at.heading);
@@ -423,6 +437,11 @@ class MapView extends Pane {
         g.fillRect(5, -4, 3, 8);
         g.restore();
 
+        if (vehicle.isBroken()) {
+            g.setFill(CRITICAL);
+            g.fillOval(at.x + 5, at.y - 17, 13, 13);
+            text(g, "!", at.x + 11.5, at.y - 10.5, 10, Color.WHITE, TextAlignment.CENTER, true);
+        }
         ServiceTask task = vehicle.getTask();
         if (vehicle.getStatus() == VehicleStatus.WORKING && task != null) {
             boolean halted = simulation.getHaltCause(task) != null;
@@ -446,10 +465,11 @@ class MapView extends Pane {
     }
 
     private void drawLegend(GraphicsContext g) {
-        String[] names = {"B - bagaż", "C - cysterna", "A - autobus", "K - catering", "W - wypychacz"};
+        String[] names = {"B - bagaż", "C - cysterna", "A - autobus", "K - catering", "W - wypychacz",
+                "T - ekipa techniczna"};
         List<Class<? extends Vehicle>> types = List.of(BaggageCart.class, FuelTruck.class, PassengerBus.class,
-                CateringTruck.class, PushbackTug.class);
-        double x = 225;
+                CateringTruck.class, PushbackTug.class, ServiceCar.class);
+        double x = 150;
         for (int i = 0; i < names.length; i++) {
             g.setFill(COLORS.get(types.get(i)));
             g.fillRoundRect(x, 670, 20, 11, 5, 5);
@@ -492,7 +512,14 @@ class MapView extends Pane {
             if (vehicle.getTask() != null) {
                 text += ": " + vehicle.getTask();
             }
-            return text;
+            if (vehicle instanceof ServiceCar crew && crew.getJob() != null) {
+                text += "\n" + crew.getJob().getFaultName();
+            }
+            if (vehicle.isBroken()) {
+                ServiceCar crew = simulation.getRepairService().getCrew(vehicle);
+                text += ": " + vehicle.getFault() + (crew == null ? "\nNikt nie jest wysłany" : "\nZajmuje się tym " + crew.getCode());
+            }
+            return vehicle.getOperator() == null ? text : text + "\nOperator: " + vehicle.getOperator();
         }
         if (item instanceof Aircraft plane) {
             String text = plane + "  " + plane.getModel() + "\n" + plane.getStatus();

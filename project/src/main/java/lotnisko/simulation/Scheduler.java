@@ -145,6 +145,7 @@ public class Scheduler {
                 sendHome(vehicle);
             }
         }
+        simulation.getRepairService().replan();
         if (simulation.isAutoDispatch()) {
             dispatchAll();
         }

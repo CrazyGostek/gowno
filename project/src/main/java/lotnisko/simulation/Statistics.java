@@ -39,6 +39,7 @@ public class Statistics {
     private int arrivals;
     private int dispatches;
     private int replans;
+    private int faults;
 
     void recordTask(ServiceTask task, double time) {
         waiting.computeIfAbsent(task.getType(), t -> new Average()).add(task.getWaitingTime());
@@ -64,6 +65,10 @@ public class Statistics {
 
     void countReplan() {
         replans++;
+    }
+
+    void countFault() {
+        faults++;
     }
 
     public double getAverageDelay() {
@@ -108,5 +113,9 @@ public class Statistics {
 
     public int getReplans() {
         return replans;
+    }
+
+    public int getFaults() {
+        return faults;
     }
 }
