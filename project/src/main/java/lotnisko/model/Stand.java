@@ -5,6 +5,7 @@ public class Stand extends Restrictable {
     private final String name;
     private final Point position;
     private final Node access;
+    private Aircraft aircraft;
 
     public Stand(String name, Point position, Node access) {
         this.name = name;
@@ -28,5 +29,17 @@ public class Stand extends Restrictable {
     /** Węzeł, z którego pojazdy wjeżdżają na stanowisko. */
     public Node getAccess() {
         return access;
+    }
+
+    public Aircraft getAircraft() {
+        return aircraft;
+    }
+
+    public void setAircraft(Aircraft aircraft) {
+        this.aircraft = aircraft;
+    }
+
+    public boolean isFree() {
+        return aircraft == null && !isRestricted();
     }
 }

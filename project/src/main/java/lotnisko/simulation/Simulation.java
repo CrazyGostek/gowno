@@ -1,0 +1,365 @@
+package lotnisko.simulation;
+
+import lotnisko.model.*;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+
+/**
+ * Wspólny stan lotniska. Wszystkie okna (aktorzy) działają na tym samym obiekcie,
+ * dlatego zmiana zrobiona przez jedną osobę jest od razu widoczna u pozostałych.
+ */
+public class Simulation {
+    private static final double MAX_STEP = 0.05;
+    private static final double RUNWAY_SPEED = 450;
+    private static final double TAXI_SPEED = 200;
+    /** Planowany czas od zatrzymania na stanowisku do odlotu. */
+    private static final double TURNAROUND = 55;
+    private static final int MAX_EVENTS = 200;
+
+    private final AirportMap map = new AirportMap();
+    private final List<Aircraft> aircraft = new ArrayList<>();
+    private final List<Vehicle> vehicles = new ArrayList<>();
+    private final List<SimulationEvent> events = new ArrayList<>();
+    private final List<SimulationListener> listeners = new ArrayList<>();
+    private final Scheduler scheduler = new Scheduler(this);
+    private final EnvironmentSimulator environment;
+
+    private double time = 6 * 60;
+    private boolean autoPlanning = true;
+    private boolean autoDispatch = true;
+
+    public Simulation() {
+        this(new Random());
+    }
+
+    /** Generator z ustalonym ziarnem daje powtarzalny przebieg (przydatne w testach). */
+    public Simulation(Random random) {
+        environment = new EnvironmentSimulator(this, random);
+        createVehicles();
+    }
+
+    private void createVehicles() {
+        Node depot = map.getDepot();
+        Node bay = map.getSortingBay();
+        Node fuel = map.getFuelBase();
+        for (int i = 0; i < 3; i++) {
+            vehicles.add(new PassengerBus(i + 1, depot, new Point(60 + 30 * i, 590)));
+        }
+        for (int i = 0; i < 2; i++) {
+            vehicles.add(new PushbackTug(i + 1, depot, new Point(150 + 30 * i, 590)));
+            vehicles.add(new FuelTruck(i + 1, fuel, new Point(1050 + 40 * i, 595)));
+            vehicles.add(new CateringTruck(i + 1, bay, new Point(645 + 30 * i, 532)));
+        }
+        for (int i = 0; i < 3; i++) {
+            vehicles.add(new BaggageCart(i + 1, bay, new Point(525 + 30 * i, 532)));
+        }
+    }
+
+    /** Ustawia kilka samolotów na płycie, żeby symulacja nie startowała pusta. */
+    public void populate() {
+        int[] stands = {1, 3, 4};
+        for (int i = 0; i < stands.length; i++) {
+            Aircraft plane = environment.createAircraft();
+            Stand stand = map.getStands().get(stands[i]);
+            plane.setStand(stand);
+            stand.setAircraft(plane);
+            aircraft.add(plane);
+            parkAircraft(plane, TURNAROUND + 8 * i);
+        }
+    }
+
+    // --- upływ czasu ---
+
+    /** Wywoływane przy każdej klatce obrazu. */
+    public void tick(double minutes) {
+        step(minutes);
+    }
+
+    public void step(double minutes) {
+        while (minutes > 1e-9) {
+            double dt = Math.min(MAX_STEP, minutes);
+            minutes -= dt;
+            time += dt;
+            environment.update(dt);
+            updateAircraft(dt);
+            if (autoDispatch) {
+                scheduler.dispatchAll();
+            }
+            updateVehicles(dt);
+        }
+    }
+
+    private void updateAircraft(double dt) {
+        for (Aircraft plane : List.copyOf(aircraft)) {
+            switch (plane.getStatus()) {
+                case WAITING_TO_LAND -> tryToLand(plane);
+                case LANDING -> {
+                    if (plane.move(RUNWAY_SPEED * dt)) {
+                        Point stand = plane.getStand().getPosition();
+                        plane.setStatus(AircraftStatus.TAXIING_IN);
+                        plane.setPath(new Point(AirportMap.EXIT_X, AirportMap.TAXIWAY_IN_Y),
+                                new Point(stand.x(), AirportMap.TAXIWAY_IN_Y), stand);
+                    }
+                }
+                case TAXIING_IN -> {
+                    // przed zamkniętym stanowiskiem lub drogą samolot czeka na drodze kołowania
+                    boolean mustWait = plane.getPathLength() == 1 && (plane.getStand().isRestricted()
+                            || AirportMap.isBeforeCrossing(plane.getPosition())
+                            && !map.isCrossingOpen(plane.getStand()));
+                    if (!mustWait && plane.move(TAXI_SPEED * dt)) {
+                        parkAircraft(plane, TURNAROUND);
+                    }
+                }
+                case PUSHED_BACK -> tryToTaxiOut(plane);
+                case TAXIING_OUT -> {
+                    if (plane.move(TAXI_SPEED * dt) && isRunwayFree()) {
+                        plane.setStatus(AircraftStatus.TAKING_OFF);
+                        plane.setPath(new Point(AirportMap.ENTRY_X, AirportMap.RUNWAY_Y),
+                                new Point(AirportMap.WIDTH + 120, AirportMap.RUNWAY_Y));
+                    }
+                }
+                case TAKING_OFF -> {
+                    if (plane.move(RUNWAY_SPEED * dt)) {
+                        plane.setStatus(AircraftStatus.DEPARTED);
+                        aircraft.remove(plane);
+                    }
+                }
+                case AT_STAND, DEPARTED -> {
+                    // na stanowisku samolot obsługują pojazdy
+                }
+            }
+        }
+    }
+
+    private void tryToLand(Aircraft plane) {
+        if (!isRunwayFree()) {
+            return;
+        }
+        for (Stand stand : map.getStands()) {
+            if (stand.isFree() && map.isCrossingOpen(stand)) {
+                stand.setAircraft(plane);
+                plane.setStand(stand);
+                plane.setStatus(AircraftStatus.LANDING);
+                plane.setPath(new Point(AirportMap.EXIT_X, AirportMap.RUNWAY_Y));
+                log(EventLevel.INFO, plane.getFlight() + " ląduje, przydzielono " + stand.getCode());
+                return;
+            }
+        }
+    }
+
+    private boolean isRunwayFree() {
+        return countAircraft(AircraftStatus.LANDING) == 0 && countAircraft(AircraftStatus.TAKING_OFF) == 0;
+    }
+
+    private void parkAircraft(Aircraft plane, double turnaround) {
+        plane.parkAtStand(time, turnaround);
+        if (autoPlanning) {
+            createDefaultPlan(plane);
+        } else {
+            log(EventLevel.WARNING, plane + " czeka na plan obsługi");
+        }
+    }
+
+    private void tryToTaxiOut(Aircraft plane) {
+        for (Aircraft other : aircraft) {
+            boolean onTheLeft = other.getPosition().x() < plane.getPosition().x();
+            if (other.getStatus() == AircraftStatus.TAXIING_OUT
+                    || onTheLeft && other.getStatus() == AircraftStatus.PUSHED_BACK
+                    || onTheLeft && isBeingPushed(other)) {
+                return;
+            }
+        }
+        plane.setStatus(AircraftStatus.TAXIING_OUT);
+        plane.setPath(new Point(AirportMap.ENTRY_X, AirportMap.TAXIWAY_OUT_Y),
+                new Point(AirportMap.ENTRY_X, AirportMap.TAXIWAY_IN_Y));
+        plane.getStand().setAircraft(null);
+    }
+
+    private boolean isBeingPushed(Aircraft plane) {
+        return plane.isAtStand() && plane.getPlan() != null
+                && plane.getPlan().find(TaskType.PUSHBACK).getProgress() > 0;
+    }
+
+    private void updateVehicles(double dt) {
+        for (Vehicle vehicle : vehicles) {
+            switch (vehicle.getStatus()) {
+                case IDLE -> scheduler.sendHome(vehicle);
+                case DRIVING -> {
+                    if (vehicle.move(vehicle.getSpeed() * dt)) {
+                        beginWork(vehicle);
+                    }
+                }
+                case RETURNING -> {
+                    if (vehicle.move(vehicle.getSpeed() * dt)) {
+                        vehicle.park();
+                    }
+                }
+                case WORKING -> work(vehicle, dt);
+            }
+        }
+    }
+
+    private void beginWork(Vehicle vehicle) {
+        vehicle.startWork();
+        vehicle.getTask().start(time);
+    }
+
+    private void work(Vehicle vehicle, double dt) {
+        ServiceTask task = vehicle.getTask();
+        if (getHaltCause(task) != null) {
+            return;
+        }
+        Aircraft plane = task.getAircraft();
+        vehicle.addWorkingTime(dt);
+        boolean finished = task.work(dt);
+        if (task.getType() == TaskType.PUSHBACK) {
+            plane.pushBack(task.getProgress());
+            vehicle.follow(plane);
+        }
+        if (finished) {
+            vehicle.finishTask();
+            if (task.getType() == TaskType.PUSHBACK) {
+                plane.setStatus(AircraftStatus.PUSHED_BACK);
+                log(EventLevel.INFO, plane.getFlight() + " gotowy do odlotu, opóźnienie "
+                        + Math.round(Math.max(0, time - plane.getScheduledDeparture())) + " min");
+            }
+        }
+    }
+
+    /** Powód, dla którego praca przy samolocie musi stać; null oznacza, że wolno pracować. */
+    public DelayCause getHaltCause(ServiceTask task) {
+        Aircraft plane = task.getAircraft();
+        if (task.getType() == TaskType.PUSHBACK && !AirportMap.isBeforeCrossing(plane.getPosition())
+                && !map.isCrossingOpen(plane.getStand())) {
+            return DelayCause.NO_ROUTE;
+        }
+        if (task.getType() == TaskType.PUSHBACK && task.getProgress() == 0 && isTaxiwayBusy(plane)) {
+            return DelayCause.TAXIWAY;
+        }
+        return null;
+    }
+
+    private boolean isTaxiwayBusy(Aircraft plane) {
+        double x = plane.getStand().getPosition().x();
+        for (Aircraft other : aircraft) {
+            if (other.getStatus() == AircraftStatus.TAXIING_OUT && other.getPosition().x() > x - 90
+                    && other.getPosition().y() > AirportMap.TAXIWAY_IN_Y + 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // --- plany obsługi ---
+
+    /** Tworzy plan obsługi; kolejność i zależności zadań wyznacza {@link ServicePlan}. */
+    public void createPlan(Aircraft plane, Collection<TaskType> types) {
+        if (!plane.isAtStand() || plane.getPlan() != null) {
+            throw new IllegalStateException("Nie można utworzyć planu dla " + plane);
+        }
+        Set<TaskType> selected = EnumSet.of(TaskType.PUSHBACK);
+        selected.addAll(types);
+        plane.setPlan(new ServicePlan(plane, selected));
+        log(EventLevel.INFO, "Utworzono plan obsługi " + plane + ", zadań: " + selected.size());
+    }
+
+    private void createDefaultPlan(Aircraft plane) {
+        createPlan(plane, EnumSet.allOf(TaskType.class));
+    }
+
+    // --- ruch lotniczy ---
+
+    void addAircraft(Aircraft plane) {
+        aircraft.add(plane);
+        log(EventLevel.INFO, plane.getFlight() + " zgłasza się do lądowania");
+    }
+
+    public int countAircraft(AircraftStatus status) {
+        int count = 0;
+        for (Aircraft plane : aircraft) {
+            if (plane.getStatus() == status) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // --- dziennik zdarzeń i obserwatorzy ---
+
+    void log(EventLevel level, String message) {
+        SimulationEvent event = new SimulationEvent(time, level, message);
+        events.add(0, event);
+        if (events.size() > MAX_EVENTS) {
+            events.remove(events.size() - 1);
+        }
+        for (SimulationListener listener : List.copyOf(listeners)) {
+            listener.onEvent(event);
+        }
+    }
+
+    public void addListener(SimulationListener listener) {
+        listeners.add(listener);
+    }
+
+    public void removeListener(SimulationListener listener) {
+        listeners.remove(listener);
+    }
+
+    public static String formatTime(double minutes) {
+        int total = (int) minutes;
+        return String.format("%02d:%02d", total / 60 % 24, total % 60);
+    }
+
+    // --- odczyt stanu ---
+
+    public AirportMap getMap() {
+        return map;
+    }
+
+    public List<Aircraft> getAircraft() {
+        return Collections.unmodifiableList(aircraft);
+    }
+
+    public List<Vehicle> getVehicles() {
+        return Collections.unmodifiableList(vehicles);
+    }
+
+    /** Zdarzenia od najnowszego. */
+    public List<SimulationEvent> getEvents() {
+        return Collections.unmodifiableList(events);
+    }
+
+    public Scheduler getScheduler() {
+        return scheduler;
+    }
+
+    public EnvironmentSimulator getEnvironment() {
+        return environment;
+    }
+
+    public double getTime() {
+        return time;
+    }
+
+    public void setAutoPlanning(boolean autoPlanning) {
+        this.autoPlanning = autoPlanning;
+        if (autoPlanning) {
+            // samoloty, które czekały na plan
+            for (Aircraft plane : aircraft) {
+                if (plane.isAtStand() && plane.getPlan() == null) {
+                    createDefaultPlan(plane);
+                }
+            }
+        }
+    }
+
+    public void setAutoDispatch(boolean autoDispatch) {
+        this.autoDispatch = autoDispatch;
+    }
+}

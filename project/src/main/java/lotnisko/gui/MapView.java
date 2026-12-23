@@ -1,6 +1,7 @@
 package lotnisko.gui;
 
 import lotnisko.model.*;
+import lotnisko.simulation.Simulation;
 import javafx.geometry.VPos;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
@@ -11,7 +12,11 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 
-/** Rysuje płytę lotniska: pas, drogi i stanowiska. */
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Rysuje płytę lotniska: drogi, stanowiska, samoloty i wszystkie pojazdy. */
 class MapView extends Pane {
     private static final Color GROUND = Color.web("#16211d");
     private static final Color CONCRETE = Color.web("#29313a");
@@ -21,42 +26,67 @@ class MapView extends Pane {
     private static final Color TAXI_LINE = Color.web("#a98a2c");
     private static final Color TEXT = Color.web("#e8edf2");
     private static final Color TEXT_DIM = Color.web("#a3afbb");
+    private static final Color AIRCRAFT = Color.web("#dde3ea");
     private static final Color CRITICAL = Color.web("#dc3c3d");
+    private static final Color WARNING = Color.web("#fbb315");
+    private static final Color GOOD = Color.web("#0aac23");
 
+    private static final Map<Class<? extends Vehicle>, Color> COLORS = Map.of(
+            BaggageCart.class, Color.web("#338ced"),
+            FuelTruck.class, Color.web("#e76624"),
+            PassengerBus.class, Color.web("#00a888"),
+            CateringTruck.class, Color.web("#d28e05"),
+            PushbackTug.class, Color.web("#9887ef"));
+
+    /** Płynnie wygładzona pozycja na ekranie. */
+    private static class Shown {
+        private double x;
+        private double y;
+        private double heading;
+    }
+
+    private final Simulation simulation;
     private final AirportMap map;
     private final Canvas canvas = new Canvas();
+    private final Map<Object, Shown> shown = new HashMap<>();
 
     private double scale = 1;
     private double offsetX;
     private double offsetY;
     private Point mouse;
 
-    MapView(AirportMap map) {
-        this.map = map;
+    MapView(Simulation simulation) {
+        this.simulation = simulation;
+        this.map = simulation.getMap();
         getChildren().add(canvas);
         setMinSize(300, 200);
-        canvas.setOnMouseMoved(e -> showInfoAt(toMap(e.getX(), e.getY())));
-        canvas.setOnMouseExited(e -> showInfoAt(null));
+        canvas.setOnMouseMoved(e -> mouse = toMap(e.getX(), e.getY()));
+        canvas.setOnMouseExited(e -> mouse = null);
     }
 
     @Override
     protected void layoutChildren() {
         canvas.setWidth(getWidth());
         canvas.setHeight(getHeight());
-        draw();
-    }
-
-    private void showInfoAt(Point point) {
-        mouse = point;
-        draw();
     }
 
     private Point toMap(double x, double y) {
         return new Point((x - offsetX) / scale, (y - offsetY) / scale);
     }
 
-    /** Element pod kursorem; drogi mają pierwszeństwo przed stanowiskami. */
-    private Restrictable findItem(Point point) {
+    /** Element pod kursorem; pojazdy mają pierwszeństwo przed samolotami i drogami. */
+    private Object findItem(Point point) {
+        for (Vehicle vehicle : simulation.getVehicles()) {
+            Shown at = shown.get(vehicle);
+            if (at != null && Math.hypot(at.x - point.x(), at.y - point.y()) < 14) {
+                return vehicle;
+            }
+        }
+        for (Aircraft plane : simulation.getAircraft()) {
+            if (plane.getPosition().distanceTo(point) < 42) {
+                return plane;
+            }
+        }
         for (Road road : map.getRoads()) {
             if (distanceToRoad(road, point) < 9) {
                 return road;
@@ -83,7 +113,7 @@ class MapView extends Pane {
 
     // --- rysowanie ---
 
-    void draw() {
+    void draw(double seconds) {
         GraphicsContext g = canvas.getGraphicsContext2D();
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.setFill(GROUND);
@@ -99,6 +129,15 @@ class MapView extends Pane {
         drawBuildings(g);
         drawStands(g);
         drawRoads(g);
+        drawRoutes(g);
+        for (Aircraft plane : simulation.getAircraft()) {
+            drawAircraft(g, plane, seconds);
+        }
+        for (Vehicle vehicle : simulation.getVehicles()) {
+            drawVehicle(g, vehicle, seconds);
+        }
+        shown.keySet().removeIf(item -> item instanceof Aircraft && !simulation.getAircraft().contains(item));
+        drawLegend(g);
         drawHoverInfo(g);
     }
 
@@ -218,11 +257,141 @@ class MapView extends Pane {
         g.strokeLine(a.x(), a.y(), b.x(), b.y());
     }
 
+    private void drawRoutes(GraphicsContext g) {
+        for (Vehicle vehicle : simulation.getVehicles()) {
+            if (vehicle.getStatus() == VehicleStatus.DRIVING) {
+                g.setStroke(colorOf(vehicle).deriveColor(0, 1, 1, 0.4));
+                g.setLineWidth(2);
+                g.beginPath();
+                g.moveTo(vehicle.getPosition().x(), vehicle.getPosition().y());
+                for (Node node : vehicle.getRoute()) {
+                    g.lineTo(node.getPosition().x(), node.getPosition().y());
+                }
+                g.lineTo(vehicle.getDestination().x(), vehicle.getDestination().y());
+                g.stroke();
+            }
+        }
+    }
+
+    private Shown smooth(Object item, double x, double y, double heading, double seconds) {
+        Shown at = shown.get(item);
+        if (at == null || Math.hypot(at.x - x, at.y - y) > 80) {
+            at = new Shown();
+            at.x = x;
+            at.y = y;
+            at.heading = heading;
+            shown.put(item, at);
+            return at;
+        }
+        double k = Math.min(1, seconds * 12);
+        at.x += (x - at.x) * k;
+        at.y += (y - at.y) * k;
+        double turn = ((heading - at.heading) % 360 + 540) % 360 - 180;
+        at.heading += turn * Math.min(1, seconds * 8);
+        return at;
+    }
+
+    private void drawAircraft(GraphicsContext g, Aircraft plane, double seconds) {
+        if (plane.getStatus() == AircraftStatus.WAITING_TO_LAND) {
+            return;
+        }
+        Point p = plane.getPosition();
+        Shown at = smooth(plane, p.x(), p.y(), plane.getHeading(), seconds);
+        g.save();
+        g.translate(at.x, at.y);
+        g.rotate(at.heading);
+        g.setFill(plane.isRestricted() ? Color.web("#f0a9a9") : AIRCRAFT);
+        for (int side = -1; side <= 1; side += 2) {
+            g.fillPolygon(new double[]{12, -8, -16, -8}, new double[]{4 * side, 40 * side, 40 * side, 4 * side}, 4);
+            g.fillPolygon(new double[]{-33, -44, -49, -43}, new double[]{3 * side, 16 * side, 16 * side, 3 * side}, 4);
+        }
+        g.fillRoundRect(-45, -6, 90, 12, 24, 12);
+        g.setFill(Color.web("#5b6a79"));
+        g.fillOval(34, -3, 6, 6);
+        g.restore();
+
+        if (!plane.isAtStand()) {
+            label(g, plane.getFlight(), at.x, at.y, 48, 15);
+            return;
+        }
+        double x = plane.getStand().getPosition().x();
+        text(g, plane.getFlight(), x - 64, 384, 12, TEXT, TextAlignment.LEFT, true);
+        double delay = plane.getExpectedDelay(simulation.getTime());
+        String departure = delay >= 1 ? "▲ +" + Math.round(delay) + " min"
+                : Simulation.formatTime(plane.getScheduledDeparture());
+        text(g, departure, x + 64, 384, 11, delay >= 1 ? WARNING : TEXT_DIM, TextAlignment.RIGHT, true);
+        if (plane.getPlan() == null) {
+            text(g, "brak planu", x - 64, 399, 11, WARNING, TextAlignment.LEFT, false);
+        } else {
+            g.setFill(Color.web("#4a5663"));
+            g.fillRoundRect(x - 64, 396, 50, 5, 5, 5);
+            g.setFill(GOOD);
+            g.fillRoundRect(x - 64, 396, 50 * plane.getPlan().getProgress(), 5, 5, 5);
+        }
+    }
+
+    private void drawVehicle(GraphicsContext g, Vehicle vehicle, double seconds) {
+        Point p = vehicle.getPosition();
+        double x = p.x();
+        double y = p.y();
+        if (!vehicle.getRoute().isEmpty()) {
+            // ruch prawostronny: pojazdy z naprzeciwka się mijają
+            double angle = Math.toRadians(vehicle.getHeading() + 90);
+            x += 4 * Math.cos(angle);
+            y += 4 * Math.sin(angle);
+        }
+        Shown at = smooth(vehicle, x, y, vehicle.getHeading(), seconds);
+        g.save();
+        g.translate(at.x, at.y);
+        g.rotate(at.heading);
+        g.setFill(GROUND);
+        g.fillRoundRect(-12, -7, 24, 14, 6, 6);
+        g.setFill(colorOf(vehicle));
+        g.fillRoundRect(-11, -6, 22, 12, 5, 5);
+        g.setFill(Color.web("#10161c"));
+        g.fillRect(5, -4, 3, 8);
+        g.restore();
+
+        ServiceTask task = vehicle.getTask();
+        if (vehicle.getStatus() == VehicleStatus.WORKING && task != null) {
+            boolean halted = simulation.getHaltCause(task) != null;
+            g.setFill(Color.web("#10161c"));
+            g.fillRect(at.x - 11, at.y + 13, 22, 4);
+            g.setFill(halted ? CRITICAL : GOOD);
+            g.fillRect(at.x - 11, at.y + 13, 22 * task.getProgress(), 4);
+        }
+        label(g, vehicle.getCode(), at.x, at.y, 16, 12);
+    }
+
+    /** Podpis na ciemnym tle, żeby był czytelny na każdym kolorze. */
+    private void label(GraphicsContext g, String name, double x, double y, double width, double height) {
+        g.setFill(Color.web("#10161c", 0.8));
+        g.fillRoundRect(x - width / 2, y - height / 2, width, height, 4, 4);
+        text(g, name, x, y, 10, Color.WHITE, TextAlignment.CENTER, true);
+    }
+
+    static Color colorOf(Vehicle vehicle) {
+        return COLORS.get(vehicle.getClass());
+    }
+
+    private void drawLegend(GraphicsContext g) {
+        String[] names = {"B - bagaż", "C - cysterna", "A - autobus", "K - catering", "W - wypychacz"};
+        List<Class<? extends Vehicle>> types = List.of(BaggageCart.class, FuelTruck.class, PassengerBus.class,
+                CateringTruck.class, PushbackTug.class);
+        double x = 225;
+        for (int i = 0; i < names.length; i++) {
+            g.setFill(COLORS.get(types.get(i)));
+            g.fillRoundRect(x, 670, 20, 11, 5, 5);
+            text(g, names[i], x + 27, 676, 12, TEXT, TextAlignment.LEFT, false);
+            x += 155;
+        }
+    }
+
     private void drawHoverInfo(GraphicsContext g) {
         if (mouse == null) {
             return;
         }
-        Restrictable item = findItem(mouse);
+        Object item = findItem(mouse);
         if (item == null) {
             return;
         }
@@ -246,7 +415,22 @@ class MapView extends Pane {
         }
     }
 
-    private String describe(Restrictable place) {
+    private String describe(Object item) {
+        if (item instanceof Vehicle vehicle) {
+            String text = vehicle + "\n" + vehicle.getStatus();
+            if (vehicle.getTask() != null) {
+                text += ": " + vehicle.getTask();
+            }
+            return text;
+        }
+        if (item instanceof Aircraft plane) {
+            String text = plane + "  " + plane.getModel() + "\n" + plane.getStatus();
+            if (plane.isAtStand()) {
+                text += ", odlot " + Simulation.formatTime(plane.getScheduledDeparture());
+            }
+            return plane.isRestricted() ? text + "\nObsługa wstrzymana: " + plane.getReason() : text;
+        }
+        Restrictable place = (Restrictable) item;
         String text = place.getName();
         if (place.isRestricted()) {
             text += "\nZablokowane: " + place.getReason();

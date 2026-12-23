@@ -17,7 +17,7 @@ Najpierw powstał prototyp całości (gałąź `gowno`). Na gałęzi `etapy` pro
 | Etap | Co wchodzi | Najważniejsze pliki | Stan |
 |---|---|---|---|
 | 1. Wygląd okien | pliki FXML wszystkich okien, jeszcze bez kodu Java | `resources/lotnisko/fxml` | gotowe |
-| 2. Mapa i symulacja | mapa płyty, wyznaczanie tras, samoloty i pojazdy | `AirportMap`, `Simulation`, `Scheduler`, `Vehicle` | w planie |
+| 2. Mapa i symulacja | mapa płyty, wyznaczanie tras, samoloty i pojazdy | `AirportMap`, `Simulation`, `Scheduler`, `Vehicle` | gotowe |
 | 3. Logowanie i koordynator | konta, panel koordynatora płyty, statystyki opóźnień | `LoginService`, `CoordinatorPanel`, `Statistics` | w planie |
 | 4. Technik i usterki | panel operatora, zgłaszanie usterek, wysyłanie ekip technicznych | `OperatorPanel`, `RepairService`, `ServiceCar` | w planie |
 | 5. Służby bezpieczeństwa | zagrożenia na drogach, blokady i wznowienie po kontroli | `SafetyPanel`, `Incident`, `Restrictable` | w planie |

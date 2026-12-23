@@ -1,17 +1,34 @@
 package lotnisko.gui;
 
-import lotnisko.model.AirportMap;
+import lotnisko.simulation.Simulation;
+import javafx.animation.AnimationTimer;
 import javafx.application.Application;
-import javafx.scene.Scene;
 import javafx.stage.Stage;
 
-/** Pokazuje mapę płyty lotniska w oknie. */
+/** Uruchamia symulację i pokazuje ją w oknie. */
 public class AirportApp extends Application {
+    /** Ile minut symulacji mija w ciągu sekundy. */
+    private static final double MINUTES_PER_SECOND = 0.6;
+
+    private final Simulation simulation = new Simulation();
+
     @Override
     public void start(Stage stage) {
-        stage.setTitle("Lotnisko - mapa płyty");
-        stage.setScene(new Scene(new MapView(new AirportMap()), 1200, 700));
-        stage.show();
+        simulation.populate();
+        DashboardWindow window = new DashboardWindow(simulation, stage);
+        window.show();
+        new AnimationTimer() {
+            private long last;
+
+            @Override
+            public void handle(long now) {
+                double seconds = last == 0 ? 0 : Math.min(0.1, (now - last) / 1e9);
+                last = now;
+                simulation.tick(seconds * MINUTES_PER_SECOND);
+                window.drawMap(seconds);
+                window.refresh();
+            }
+        }.start();
     }
 
     public static void main(String[] args) {
