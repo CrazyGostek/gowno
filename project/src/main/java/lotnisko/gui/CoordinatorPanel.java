@@ -41,6 +41,8 @@ class CoordinatorPanel extends RolePanel {
     private final Label routeInfo = Ui.secondary("");
     private final Button dispatchButton = Ui.primary("Wyślij pojazd", this::dispatch);
 
+    private final RepairSection repairs;
+
     private final BarList bottlenecks = new BarList("Dane pojawią się po pierwszych zadaniach.");
     private final BarList causes = new BarList("Na razie nic nie czeka.");
     private final BarList flights = new BarList("Dane pojawią się po pierwszym odlocie.");
@@ -48,6 +50,7 @@ class CoordinatorPanel extends RolePanel {
 
     CoordinatorPanel(Simulation simulation, User user, MapView mapView) {
         super(simulation, user, mapView);
+        repairs = new RepairSection(simulation, mapView, fault -> true, fault -> { });
         aircraftList = Ui.list(150, "Brak samolotów na stanowiskach.", this::aircraftTitle, this::aircraftDetail);
         queueList = Ui.list(130, "Kolejka jest pusta.", ServiceTask::toString, this::queueDetail);
         aircraftList.getSelectionModel().selectedItemProperty().addListener((o, old, plane) -> {
@@ -83,6 +86,7 @@ class CoordinatorPanel extends RolePanel {
                 Ui.checkBox("Twórz plany automatycznie", simulation.isAutoPlanning(), simulation::setAutoPlanning),
                 Ui.checkBox("Wysyłaj pojazdy automatycznie", simulation.isAutoDispatch(), simulation::setAutoDispatch));
         VBox actions = new VBox(automation,
+                section("Usterki do naprawy", repairs),
                 section("Samoloty na stanowiskach", aircraftList, planTitle, newPlan, planTasks, priorityButton),
                 section("Kolejka zadań", queueList, vehicleBox, routeInfo,
                         new HBox(8, dispatchButton, Ui.button("Przeplanuj kolejkę",
@@ -230,6 +234,7 @@ class CoordinatorPanel extends RolePanel {
         Ui.sync(aircraftList, simulation.getAircraft().stream().filter(Aircraft::isAtStand)
                 .sorted(Comparator.comparing(Aircraft::getScheduledDeparture)).toList());
         Ui.sync(queueList, queue);
+        repairs.refresh();
         refreshPlan();
         refreshDispatch();
         refreshStatistics(stats);

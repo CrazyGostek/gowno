@@ -23,7 +23,7 @@ class SafetyPanel extends RolePanel {
     private final StatTile open = new StatTile("Otwarte zgłoszenia");
     private final StatTile lost = new StatTile("Postój przez blokady");
 
-    private final ListView<Incident> incidentList;
+    private final RepairSection repairs;
     private final ComboBox<Restrictable> targetBox = new ComboBox<>();
     private final ComboBox<String> reasonBox = new ComboBox<>();
     private final Button restrictButton = Ui.button("Zablokuj", this::restrict);
@@ -41,14 +41,10 @@ class SafetyPanel extends RolePanel {
 
     SafetyPanel(Simulation simulation, User user, MapView mapView) {
         super(simulation, user, mapView);
-        incidentList = Ui.list(110, "Brak zgłoszeń.", Incident::toString, this::incidentDetail);
+        repairs = new RepairSection(simulation, mapView, fault -> fault instanceof Incident,
+                fault -> targetBox.setValue(((Incident) fault).getRoad()));
         restrictedList = Ui.list(110, "Nic nie jest zablokowane.", Restrictable::getName,
                 item -> item.getReason() + ", od " + Ui.minutes(simulation.getTime() - item.getRestrictedSince()));
-        incidentList.getSelectionModel().selectedItemProperty().addListener((o, old, incident) -> {
-            if (incident != null) {
-                targetBox.setValue(incident.getRoad());
-            }
-        });
         restrictedList.getSelectionModel().selectedItemProperty().addListener((o, old, item) -> {
             areaClear.setSelected(false);
             surfaceChecked.setSelected(false);
@@ -83,7 +79,7 @@ class SafetyPanel extends RolePanel {
         });
 
         VBox actions = new VBox(
-                section("Zgłoszone zagrożenia", incidentList),
+                section("Zgłoszone zagrożenia", repairs),
                 section("Blokada lub wstrzymanie obsługi",
                         Ui.secondary("Wybierz drogę, stanowisko, obsługę samolotu albo całą płytę."),
                         targetBox, reasonBox, restrictButton),
@@ -95,15 +91,6 @@ class SafetyPanel extends RolePanel {
                 section("Podsumowanie zmiany", summary));
         build(new StatTile[]{blocks, holds, open, lost}, actions, statistics);
         refresh();
-    }
-
-    private String incidentDetail(Incident incident) {
-        String since = "Zgłoszono " + Simulation.formatTime(incident.getReportedAt()) + ", ";
-        if (!incident.getRoad().isRestricted()) {
-            return since + "zablokuj drogę, żeby zacząć sprzątanie";
-        }
-        return since + (incident.isCleaned() ? "posprzątane, czeka na kontrolę"
-                : "sprzątanie jeszcze " + Ui.minutes(incident.getCleanupLeft()));
     }
 
     private void restrict() {
@@ -130,24 +117,25 @@ class SafetyPanel extends RolePanel {
         restrictButton.setDisable(target == null || target.isRestricted());
     }
 
-    /** Wznowić można dopiero po odhaczeniu całej kontroli i posprzątaniu drogi. */
+    /** Wznowić można dopiero po odhaczeniu całej kontroli i usunięciu zagrożenia przez ekipę. */
     private void refreshControl() {
         Restrictable target = restrictedList.getSelectionModel().getSelectedItem();
         boolean checked = areaClear.isSelected() && surfaceChecked.isSelected() && crewInformed.isSelected();
-        double cleanup = 0;
+        Incident hazard = null;
         for (Incident incident : simulation.getIncidents()) {
-            if (incident.getRoad() == target) {
-                cleanup = incident.getCleanupLeft();
+            if (incident.getRoad() == target && incident.needsRepair()) {
+                hazard = incident;
             }
         }
         for (CheckBox box : List.of(areaClear, surfaceChecked, crewInformed)) {
             box.setDisable(target == null);
         }
-        releaseButton.setDisable(target == null || !checked || cleanup > 0);
+        releaseButton.setDisable(target == null || !checked || hazard != null);
         if (target == null) {
             controlInfo.setText("Wybierz blokadę, którą chcesz skontrolować.");
-        } else if (cleanup > 0) {
-            controlInfo.setText("▲ Trwa sprzątanie, jeszcze " + Ui.minutes(Math.max(1, cleanup)) + ".");
+        } else if (hazard != null) {
+            controlInfo.setText(simulation.getRepairService().getCrew(hazard) == null
+                    ? "▲ Najpierw wyślij ekipę, żeby usunęła zagrożenie." : "▲ Ekipa zajmuje się zagrożeniem.");
         } else {
             controlInfo.setText(checked ? "✓ Kontrola zakończona." : "Potwierdź wszystkie punkty kontroli.");
         }
@@ -170,7 +158,7 @@ class SafetyPanel extends RolePanel {
         simulation.getAircraft().stream().filter(Aircraft::isAtStand).forEach(targets::add);
         targets.addAll(simulation.getMap().getRoads());
         Ui.sync(targetBox, targets);
-        Ui.sync(incidentList, simulation.getIncidents());
+        repairs.refresh();
         Ui.sync(restrictedList, restricted);
         refreshTarget();
         refreshControl();

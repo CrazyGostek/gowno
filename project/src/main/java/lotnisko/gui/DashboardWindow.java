@@ -150,6 +150,10 @@ class DashboardWindow implements SimulationListener {
         } else if (current == Weather.ICE) {
             text = "▲ Alarm pogodowy: gołoledź. Pojazdy jeżdżą wolniej, do planów dodano odladzanie.";
         }
+        long waiting = simulation.getRepairService().countUnattended();
+        if (waiting > 0) {
+            text += (text.isEmpty() ? "" : "\n") + "▲ Usterki bez wysłanej ekipy: " + waiting;
+        }
         alarm.setText(text);
         alarm.setVisible(!text.isEmpty());
         alarm.setManaged(!text.isEmpty());

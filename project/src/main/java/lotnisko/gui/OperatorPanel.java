@@ -33,8 +33,7 @@ class OperatorPanel extends RolePanel {
 
     private final ComboBox<String> faultBox = new ComboBox<>();
     private final Button faultButton = Ui.button("Zgłoś usterkę", this::reportFault);
-    private final ListView<Vehicle> brokenList;
-    private final Button repairButton = Ui.button("Rozpocznij naprawę", this::repair);
+    private final RepairSection repairs;
     private final ListView<ServiceTask> upcoming;
 
     private final BarList durations = new BarList("Dane pojawią się po pierwszych zadaniach.");
@@ -59,13 +58,13 @@ class OperatorPanel extends RolePanel {
         progress.setMaxWidth(Double.MAX_VALUE);
         taskInfo.setWrapText(true);
         faultButton.getStyleClass().add("danger");
-        brokenList = Ui.list(100, "Wszystkie pojazdy są sprawne.", Vehicle::toString, this::brokenDetail);
+        repairs = new RepairSection(simulation, mapView, fault -> true, fault -> { });
         upcoming = Ui.list(120, "Żadne zadanie nie czeka.", ServiceTask::toString,
                 task -> "Czeka " + Ui.minutes(task.getWaitingTime()) + " - "
                         + simulation.getScheduler().getWaitingCause(task));
 
         mapView.setSelection(Set.of(Vehicle.class), item -> {
-            if (own == null) {
+            if (own == null && vehicleBox.getItems().contains(item)) {
                 vehicleBox.setValue((Vehicle) item);
             }
         });
@@ -74,7 +73,7 @@ class OperatorPanel extends RolePanel {
                 section("Mój pojazd", vehicleBox, takeButton),
                 section("Bieżące zadanie", taskInfo, progress, taskHint, startButton),
                 section("Usterka mojego pojazdu", faultBox, faultButton),
-                section("Naprawy", brokenList, repairButton),
+                section("Usterki do naprawy", repairs),
                 section("Kolejne zadania dla tego typu pojazdu", upcoming));
         VBox statistics = new VBox(
                 section("Średni czas zadania", Ui.secondary("W nawiasie norma czasowa"), durations),
@@ -82,11 +81,6 @@ class OperatorPanel extends RolePanel {
                 section("Usterki według pojazdu", faults));
         build(new StatTile[]{done, working, waiting, broken}, actions, statistics);
         refresh();
-    }
-
-    private String brokenDetail(Vehicle vehicle) {
-        return vehicle.getFault() + ", gotowy za " + Ui.minutes(vehicle.getRepairTime())
-                + (vehicle.isUnderRepair() ? " (naprawia technik)" : "");
     }
 
     private void takeOrGiveBack() {
@@ -125,14 +119,6 @@ class OperatorPanel extends RolePanel {
         }
     }
 
-    private void repair() {
-        Vehicle vehicle = brokenList.getSelectionModel().getSelectedItem();
-        if (vehicle != null && vehicle.isBroken()) {
-            simulation.sendTechnician(vehicle);
-            refresh();
-        }
-    }
-
     @Override
     void refresh() {
         Vehicle vehicle = own != null ? own : vehicleBox.getValue();
@@ -144,10 +130,7 @@ class OperatorPanel extends RolePanel {
         startButton.setDisable(own == null || own.getStatus() != VehicleStatus.WAITING_FOR_OPERATOR);
         refreshTask(vehicle);
 
-        List<Vehicle> brokenVehicles = simulation.getVehicles().stream().filter(Vehicle::isBroken).toList();
-        Ui.sync(brokenList, brokenVehicles);
-        Vehicle toRepair = brokenList.getSelectionModel().getSelectedItem();
-        repairButton.setDisable(toRepair == null || toRepair.isUnderRepair());
+        repairs.refresh();
 
         List<ServiceTask> queue = new ArrayList<>();
         for (ServiceTask task : simulation.getScheduler().getQueue()) {
@@ -162,7 +145,7 @@ class OperatorPanel extends RolePanel {
         working.set(vehicle == null ? "-" : Ui.minutes(vehicle.getWorkingTime()),
                 vehicle == null ? "wybierz pojazd" : vehicle.toString());
         waiting.set(vehicle == null ? "-" : String.valueOf(queue.size()), "zadania w kolejce");
-        broken.set(String.valueOf(brokenVehicles.size()), "usterki łącznie: " + simulation.getStatistics().getFaults());
+        broken.set(String.valueOf(simulation.getVehicles().stream().filter(Vehicle::isBroken).count()), "usterki łącznie: " + simulation.getStatistics().getFaults());
         refreshStatistics();
     }
 
@@ -174,7 +157,7 @@ class OperatorPanel extends RolePanel {
             taskHint.setText("Po przejęciu pojazdu to Ty rozpoczynasz jego zadania.");
         } else if (task == null) {
             taskInfo.setText(vehicle.getStatus() + (vehicle.isBroken() ? ": " + vehicle.getFault() : ""));
-            taskHint.setText(vehicle.isBroken() ? "Zadanie wróciło do kolejki. Naprawę rozpoczniesz niżej."
+            taskHint.setText(vehicle.isBroken() ? "Zadanie wróciło do kolejki. Wyślij ekipę w części „Usterki do naprawy”."
                     : "Zadanie przydzieli koordynator lub automat.");
         } else {
             DelayCause halt = simulation.getHaltCause(task);

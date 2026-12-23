@@ -128,11 +128,7 @@ public class Scheduler {
         int rerouted = 0;
         int released = 0;
         for (Vehicle vehicle : simulation.getVehicles()) {
-            Road closed = simulation.getMap().getClosedRoadAhead(vehicle);
-            if (closed != null) {
-                vehicle.turnBack(closed.getOtherEnd(vehicle.getAnchor()));
-            }
-            boolean needsRoute = closed != null || !simulation.getMap().isPassable(vehicle.getRoute());
+            boolean needsRoute = needsNewRoute(vehicle);
             if (vehicle.getStatus() == VehicleStatus.DRIVING) {
                 ServiceTask task = vehicle.getTask();
                 Optional<Route> route = findRoute(task, vehicle);
@@ -149,6 +145,7 @@ public class Scheduler {
                 sendHome(vehicle);
             }
         }
+        simulation.getRepairService().replan();
         if (simulation.isAutoDispatch()) {
             dispatchAll();
         }
@@ -156,6 +153,16 @@ public class Scheduler {
         String result = (rerouted > 0 ? ", objazdy: " + rerouted : "")
                 + (released > 0 ? ", zawrócone pojazdy: " + released : "");
         simulation.log(EventLevel.INFO, "Przeplanowano kolejkę (" + reason + ")" + result);
+    }
+
+    /** Zawraca pojazd sprzed zamkniętego miejsca i sprawdza, czy musi on szukać objazdu. */
+    boolean needsNewRoute(Vehicle vehicle) {
+        Road closed = simulation.getMap().getClosedRoadAhead(vehicle);
+        if (closed != null) {
+            vehicle.turnBack(closed.getOtherEnd(vehicle.getAnchor()));
+            return true;
+        }
+        return !simulation.getMap().isPassable(vehicle.getRoute());
     }
 
     /** Odsyła wolny pojazd do bazy, jeśli istnieje przejazd. */

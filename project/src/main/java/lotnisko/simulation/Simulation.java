@@ -21,7 +21,7 @@ public class Simulation {
     private static final double TAXI_SPEED = 200;
     /** Planowany czas od zatrzymania na stanowisku do odlotu. */
     private static final double TURNAROUND = 55;
-    private static final double REPAIR_TIME = 25;
+    private static final double REPAIR_TIME = 8;
     private static final int MAX_EVENTS = 200;
 
     private final AirportMap map = new AirportMap();
@@ -32,6 +32,7 @@ public class Simulation {
     private final List<SimulationListener> listeners = new ArrayList<>();
     private final Statistics statistics = new Statistics();
     private final Scheduler scheduler = new Scheduler(this);
+    private final RepairService repairService = new RepairService(this);
     private final EnvironmentSimulator environment;
 
     private double time = 6 * 60;
@@ -97,7 +98,8 @@ public class Simulation {
             minutes -= dt;
             time += dt;
             environment.update(dt);
-            updateIncidents(dt);
+            repairService.update(dt);
+            closeIncidents();
             updateAircraft(dt);
             if (autoDispatch) {
                 scheduler.dispatchAll();
@@ -107,13 +109,8 @@ public class Simulation {
         }
     }
 
-    private void updateIncidents(double dt) {
+    private void closeIncidents() {
         for (Incident incident : List.copyOf(incidents)) {
-            boolean wasCleaned = incident.isCleaned();
-            incident.update(dt);
-            if (incident.isCleaned() && !wasCleaned) {
-                log(EventLevel.INFO, incident.getRoad().getName() + ": posprzątano, można skontrolować i otworzyć");
-            }
             if (incident.isFinished()) {
                 incidents.remove(incident);
                 incident.getRoad().setHazardous(false);
@@ -234,9 +231,7 @@ public class Simulation {
                 }
                 case WORKING -> work(vehicle, dt);
                 case BROKEN -> {
-                    if (vehicle.repair(dt)) {
-                        log(EventLevel.INFO, vehicle + " naprawiony, wraca do pracy");
-                    }
+                    // czeka na ekipę techniczną
                 }
                 case WAITING_FOR_OPERATOR -> {
                     if (vehicle.getOperator() == null) {
@@ -394,11 +389,6 @@ public class Simulation {
         scheduler.replan("usterka " + vehicle.getCode());
     }
 
-    public void sendTechnician(Vehicle vehicle) {
-        vehicle.sendTechnician();
-        log(EventLevel.INFO, "Technik naprawia " + vehicle);
-    }
-
     // --- Służby Bezpieczeństwa ---
 
     /** Blokada drogi lub stanowiska albo wstrzymanie obsługi. */
@@ -439,7 +429,7 @@ public class Simulation {
         if (road.isHazardous()) {
             return false;
         }
-        incidents.add(new Incident(road, description, time));
+        incidents.add(new Incident(road, description));
         statistics.countIncident();
         log(EventLevel.WARNING, "Zagrożenie: " + description + " - " + road.getName());
         scheduler.replan("zagrożenie");
@@ -533,6 +523,10 @@ public class Simulation {
 
     public Scheduler getScheduler() {
         return scheduler;
+    }
+
+    public RepairService getRepairService() {
+        return repairService;
     }
 
     public EnvironmentSimulator getEnvironment() {
