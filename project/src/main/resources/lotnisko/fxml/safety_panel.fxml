@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.lang.String?>
+<?import javafx.collections.FXCollections?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.VBox?>
+<?import lotnisko.gui.BarList?>
+<?import lotnisko.gui.RepairSection?>
+<?import lotnisko.gui.StatTile?>
+
+<fx:root type="VBox" styleClass="role-panel" minWidth="410" prefWidth="410" maxWidth="410"
+         xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1">
+    <GridPane hgap="8" vgap="8">
+        <columnConstraints>
+            <ColumnConstraints percentWidth="50"/>
+            <ColumnConstraints percentWidth="50"/>
+        </columnConstraints>
+        <StatTile fx:id="blocks" title="Blokady dróg i stanowisk" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
+        <StatTile fx:id="holds" title="Wstrzymane obsługi" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+        <StatTile fx:id="open" title="Otwarte zgłoszenia" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
+        <StatTile fx:id="lost" title="Postój przez blokady" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+    </GridPane>
+    <TabPane tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
+        <Tab text="Działania">
+            <ScrollPane fitToWidth="true" hbarPolicy="NEVER">
+                <VBox styleClass="tab-body">
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Zgłoszone zagrożenia"/>
+                        <RepairSection fx:id="repairs"/>
+                    </VBox>
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Blokada lub wstrzymanie obsługi"/>
+                        <Label styleClass="secondary" wrapText="true" minHeight="-Infinity"
+                               text="Wybierz drogę, stanowisko, obsługę samolotu albo całą płytę."/>
+                        <ComboBox fx:id="targetBox" maxWidth="Infinity" promptText="Kliknij na mapie albo wybierz z listy"/>
+                        <ComboBox fx:id="reasonBox" maxWidth="Infinity">
+                            <items>
+                                <FXCollections fx:factory="observableArrayList">
+                                    <String fx:value="Rozlane paliwo"/>
+                                    <String fx:value="Ciało obce na drodze"/>
+                                    <String fx:value="Osoba w strefie zakazanej"/>
+                                    <String fx:value="Podejrzany bagaż"/>
+                                    <String fx:value="Pożar lub dym"/>
+                                    <String fx:value="Uszkodzona nawierzchnia"/>
+                                    <String fx:value="Kontrola rutynowa"/>
+                                </FXCollections>
+                            </items>
+                        </ComboBox>
+                        <Button fx:id="restrictButton" styleClass="danger" text="Zablokuj" onAction="#restrict"/>
+                    </VBox>
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Wznowienie po kontroli"/>
+                        <ListView fx:id="restrictedList" minHeight="110" prefHeight="110">
+                            <placeholder>
+                                <Label styleClass="secondary" wrapText="true" minHeight="-Infinity"
+                                       text="Nic nie jest zablokowane."/>
+                            </placeholder>
+                        </ListView>
+                        <CheckBox fx:id="areaClear" text="Teren wolny od ludzi i przeszkód" onAction="#refreshControl"/>
+                        <CheckBox fx:id="surfaceChecked" text="Nawierzchnia i sprzęt sprawdzone" onAction="#refreshControl"/>
+                        <CheckBox fx:id="crewInformed" text="Obsługa poinformowana o wznowieniu" onAction="#refreshControl"/>
+                        <Label fx:id="controlInfo" styleClass="secondary" wrapText="true" minHeight="-Infinity"/>
+                        <Button fx:id="releaseButton" styleClass="primary" text="Wznów po kontroli" onAction="#release"/>
+                    </VBox>
+                </VBox>
+            </ScrollPane>
+        </Tab>
+        <Tab text="Statystyki">
+            <ScrollPane fitToWidth="true" hbarPolicy="NEVER">
+                <VBox styleClass="tab-body">
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Trwające blokady"/>
+                        <Label styleClass="secondary" wrapText="true" minHeight="-Infinity"
+                               text="Czas od założenia blokady"/>
+                        <BarList fx:id="current" emptyText="Nie ma teraz żadnych blokad."/>
+                    </VBox>
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Powody blokad"/>
+                        <Label styleClass="secondary" wrapText="true" minHeight="-Infinity"
+                               text="Liczba blokad od początku zmiany"/>
+                        <BarList fx:id="reasons" emptyText="Nie było jeszcze blokad."/>
+                    </VBox>
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Podsumowanie zmiany"/>
+                        <Label fx:id="summary" styleClass="secondary" wrapText="true" minHeight="-Infinity"/>
+                    </VBox>
+                </VBox>
+            </ScrollPane>
+        </Tab>
+    </TabPane>
+</fx:root>

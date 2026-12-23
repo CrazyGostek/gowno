@@ -30,6 +30,8 @@ public class AirportMap {
     private final List<Node> nodes = new ArrayList<>();
     private final List<Road> roads = new ArrayList<>();
     private final List<Stand> stands = new ArrayList<>();
+    /** Droga północna, którą samolot przecina w drodze na stanowisko. */
+    private final Map<Stand, Road> crossings = new HashMap<>();
     private final Apron apron = new Apron();
 
     private final Node depot;
@@ -58,6 +60,7 @@ public class AirportMap {
             addRoad("Dojazd " + code, junction, access);
             Stand stand = new Stand(code, new Point(x, STAND_Y), access);
             stands.add(stand);
+            crossings.put(stand, getRoad(north[i], north[i + 1]));
         }
         depot = addNode("Baza pojazdów", 120, 555);
         sortingBay = addNode("Sortownia i catering", 600, 508);
@@ -79,7 +82,7 @@ public class AirportMap {
 
     /**
      * Sprawdzenie przejezdności dróg: najkrótsza trasa (algorytm Dijkstry)
-     * omijająca odcinki zablokowane. Pusty wynik oznacza brak przejazdu.
+     * omijająca odcinki zablokowane i z zagrożeniem. Pusty wynik oznacza brak przejazdu.
      */
     public Optional<Route> findRoute(Node start, Node target) {
         record Step(Node node, double cost) {
@@ -138,6 +141,31 @@ public class AirportMap {
             }
         }
         return true;
+    }
+
+    /** Czy samolot może przeciąć drogę północną przed tym stanowiskiem. */
+    public boolean isCrossingOpen(Stand stand) {
+        return crossings.get(stand).isOpen();
+    }
+
+    /** Czy samolot jest jeszcze między drogą kołowania a drogą północną. */
+    public static boolean isBeforeCrossing(Point position) {
+        return position.y() < NORTH_ROAD_Y;
+    }
+
+    /**
+     * Zamknięta droga, na której stoi pojazd, jeśli do jej środka jeszcze nie dojechał
+     * (znak zagrożenia jest na środku). W innych przypadkach null.
+     */
+    public Road getClosedRoadAhead(Vehicle vehicle) {
+        Node next = vehicle.getAnchor();
+        for (Road road : roads) {
+            if (!road.isOpen() && road.touches(next) && road.contains(vehicle.getPosition())
+                    && vehicle.getPosition().distanceTo(next.getPosition()) > road.getLength() / 2) {
+                return road;
+            }
+        }
+        return null;
     }
 
     public Road getRoad(Node a, Node b) {
