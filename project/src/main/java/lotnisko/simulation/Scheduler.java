@@ -1,6 +1,7 @@
 package lotnisko.simulation;
 
 import lotnisko.model.Aircraft;
+import lotnisko.model.Road;
 import lotnisko.model.Route;
 import lotnisko.model.ServiceTask;
 import lotnisko.model.TaskStatus;
@@ -120,13 +121,14 @@ public class Scheduler {
     }
 
     /**
-     * Dynamiczne przeplanowanie: pojazdy omijają zablokowane drogi, a zadania
+     * Dynamiczne przeplanowanie: pojazdy omijają zamknięte drogi, a zadania
      * wstrzymane lub nieosiągalne wracają do kolejki.
      */
     public void replan(String reason) {
         int rerouted = 0;
         int released = 0;
         for (Vehicle vehicle : simulation.getVehicles()) {
+            boolean needsRoute = needsNewRoute(vehicle);
             if (vehicle.getStatus() == VehicleStatus.DRIVING) {
                 ServiceTask task = vehicle.getTask();
                 Optional<Route> route = findRoute(task, vehicle);
@@ -134,16 +136,16 @@ public class Scheduler {
                     task.returnToQueue();
                     vehicle.stop();
                     released++;
-                } else if (!simulation.getMap().isPassable(vehicle.getRoute())) {
+                } else if (needsRoute) {
                     vehicle.setRoute(route.get());
                     rerouted++;
                 }
-            } else if (vehicle.getStatus() == VehicleStatus.RETURNING
-                    && !simulation.getMap().isPassable(vehicle.getRoute())) {
+            } else if (vehicle.getStatus() == VehicleStatus.RETURNING && needsRoute) {
                 vehicle.stop();
                 sendHome(vehicle);
             }
         }
+        simulation.getRepairService().replan();
         if (simulation.isAutoDispatch()) {
             dispatchAll();
         }
@@ -151,6 +153,16 @@ public class Scheduler {
         String result = (rerouted > 0 ? ", objazdy: " + rerouted : "")
                 + (released > 0 ? ", zawrócone pojazdy: " + released : "");
         simulation.log(EventLevel.INFO, "Przeplanowano kolejkę (" + reason + ")" + result);
+    }
+
+    /** Zawraca pojazd sprzed zamkniętego miejsca i sprawdza, czy musi on szukać objazdu. */
+    boolean needsNewRoute(Vehicle vehicle) {
+        Road closed = simulation.getMap().getClosedRoadAhead(vehicle);
+        if (closed != null) {
+            vehicle.turnBack(closed.getOtherEnd(vehicle.getAnchor()));
+            return true;
+        }
+        return !simulation.getMap().isPassable(vehicle.getRoute());
     }
 
     /** Odsyła wolny pojazd do bazy, jeśli istnieje przejazd. */

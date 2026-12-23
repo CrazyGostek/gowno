@@ -12,6 +12,7 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,7 +41,8 @@ class MapView extends Pane {
             PassengerBus.class, Color.web("#00a888"),
             CateringTruck.class, Color.web("#d28e05"),
             DeicingTruck.class, Color.web("#e24d8b"),
-            PushbackTug.class, Color.web("#9887ef"));
+            PushbackTug.class, Color.web("#9887ef"),
+            ServiceCar.class, Color.web("#c9d1d9"));
 
     /** Płynnie wygładzona pozycja na ekranie. */
     private static class Shown {
@@ -118,7 +120,7 @@ class MapView extends Pane {
 
     /** Element pod kursorem; pojazdy mają pierwszeństwo przed samolotami i drogami. */
     private Object findItem(Point point, boolean onlySelectable) {
-        for (Vehicle vehicle : simulation.getVehicles()) {
+        for (Vehicle vehicle : getAllVehicles()) {
             Shown at = shown.get(vehicle);
             if (at != null && Math.hypot(at.x - point.x(), at.y - point.y()) < 14
                     && (!onlySelectable || selectable.contains(Vehicle.class))) {
@@ -183,7 +185,7 @@ class MapView extends Pane {
         for (Aircraft plane : simulation.getAircraft()) {
             drawAircraft(g, plane, seconds);
         }
-        for (Vehicle vehicle : simulation.getVehicles()) {
+        for (Vehicle vehicle : getAllVehicles()) {
             drawVehicle(g, vehicle, seconds);
         }
         shown.keySet().removeIf(item -> item instanceof Aircraft && !simulation.getAircraft().contains(item));
@@ -320,11 +322,18 @@ class MapView extends Pane {
         g.strokeLine(a.x(), a.y(), b.x(), b.y());
     }
 
+    /** Pojazdy obsługi i ekipy techniczne. */
+    private List<Vehicle> getAllVehicles() {
+        List<Vehicle> all = new ArrayList<>(simulation.getVehicles());
+        all.addAll(simulation.getRepairService().getCrews());
+        return all;
+    }
+
     private void drawRoutes(GraphicsContext g) {
-        for (Vehicle vehicle : simulation.getVehicles()) {
+        for (Vehicle vehicle : getAllVehicles()) {
             boolean important = vehicle == selected || vehicle == ownVehicle;
             if (vehicle.getDestination() != null && (important
-                    || showAllRoutes && vehicle.getStatus() == VehicleStatus.DRIVING)) {
+                    || (showAllRoutes || vehicle instanceof ServiceCar) && vehicle.getStatus() == VehicleStatus.DRIVING)) {
                 g.setStroke(colorOf(vehicle).deriveColor(0, 1, 1, important ? 0.95 : 0.4));
                 g.setLineWidth(important ? 4 : 2);
                 g.beginPath();
@@ -497,15 +506,16 @@ class MapView extends Pane {
     }
 
     private void drawLegend(GraphicsContext g) {
-        String[] names = {"B - bagaż", "C - cysterna", "A - autobus", "K - catering", "D - odladzarka", "W - wypychacz"};
+        String[] names = {"B - bagaż", "C - cysterna", "A - autobus", "K - catering", "D - odladzarka", "W - wypychacz",
+                "T - ekipa techniczna"};
         List<Class<? extends Vehicle>> types = List.of(BaggageCart.class, FuelTruck.class, PassengerBus.class,
-                CateringTruck.class, DeicingTruck.class, PushbackTug.class);
-        double x = 130;
+                CateringTruck.class, DeicingTruck.class, PushbackTug.class, ServiceCar.class);
+        double x = 75;
         for (int i = 0; i < names.length; i++) {
             g.setFill(COLORS.get(types.get(i)));
             g.fillRoundRect(x, 670, 20, 11, 5, 5);
             text(g, names[i], x + 27, 676, 12, TEXT, TextAlignment.LEFT, false);
-            x += 165;
+            x += 155;
         }
     }
 
@@ -543,8 +553,12 @@ class MapView extends Pane {
             if (vehicle.getTask() != null) {
                 text += ": " + vehicle.getTask();
             }
+            if (vehicle instanceof ServiceCar crew && crew.getJob() != null) {
+                text += "\n" + crew.getJob().getFaultName();
+            }
             if (vehicle.isBroken()) {
-                text += ": " + vehicle.getFault() + ", naprawa " + Ui.minutes(vehicle.getRepairTime());
+                ServiceCar crew = simulation.getRepairService().getCrew(vehicle);
+                text += ": " + vehicle.getFault() + (crew == null ? "\nNikt nie jest wysłany" : "\nZajmuje się tym " + crew.getCode());
             }
             return vehicle.getOperator() == null ? text : text + "\nOperator: " + vehicle.getOperator();
         }
@@ -559,11 +573,11 @@ class MapView extends Pane {
         String text = place.getName();
         if (place.isRestricted()) {
             text += "\nZablokowane: " + place.getReason();
-        } else {
+        } else if (!(item instanceof Road road && road.isHazardous())) {
             text += "\nOtwarte";
         }
         if (item instanceof Road road && road.isHazardous()) {
-            text += "\nZgłoszone zagrożenie - pojazdy zwalniają";
+            text += "\nZgłoszone zagrożenie - przejazd zamknięty";
         }
         return text;
     }

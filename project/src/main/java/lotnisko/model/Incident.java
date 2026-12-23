@@ -1,50 +1,46 @@
 package lotnisko.model;
 
-/** Zgłoszenie zagrożenia na drodze serwisowej, którym zajmują się Służby Bezpieczeństwa. */
-public class Incident {
+/** Zgłoszenie zagrożenia na drodze serwisowej. Samo nie znika: musi je usunąć ekipa. */
+public class Incident implements Repairable {
     private static final double CLEANUP_TIME = 8;
-    private static final double EXPIRY_TIME = 45;
 
     private final Road road;
     private final String description;
-    private final double reportedAt;
     private double cleanupLeft = CLEANUP_TIME;
-    private double age;
 
-    public Incident(Road road, String description, double reportedAt) {
+    public Incident(Road road, String description) {
         this.road = road;
         this.description = description;
-        this.reportedAt = reportedAt;
         road.setHazardous(true);
     }
 
-    /** Sprzątanie trwa tylko przy zablokowanej drodze. */
-    public void update(double minutes) {
-        age += minutes;
-        if (road.isRestricted()) {
-            cleanupLeft -= minutes;
-        }
+    @Override
+    public String getFaultName() {
+        return toString();
     }
 
-    public boolean isCleaned() {
-        return cleanupLeft <= 0;
+    @Override
+    public boolean needsRepair() {
+        return cleanupLeft > 0;
     }
 
-    /** Można zamknąć: droga posprzątana i otwarta albo zagrożenie samo ustąpiło. */
+    @Override
+    public double getRepairTime() {
+        return Math.max(0, cleanupLeft);
+    }
+
+    @Override
+    public void repair(double minutes) {
+        cleanupLeft -= minutes;
+    }
+
+    /** Można zamknąć: zagrożenie usunięte, a droga nie jest zablokowana do kontroli. */
     public boolean isFinished() {
-        return !road.isRestricted() && (isCleaned() || age > EXPIRY_TIME);
+        return !needsRepair() && !road.isRestricted();
     }
 
     public Road getRoad() {
         return road;
-    }
-
-    public double getCleanupLeft() {
-        return Math.max(0, cleanupLeft);
-    }
-
-    public double getReportedAt() {
-        return reportedAt;
     }
 
     @Override

@@ -3,6 +3,7 @@ package lotnisko;
 import lotnisko.model.*;
 import lotnisko.simulation.DelayCause;
 import lotnisko.simulation.DispatchException;
+import lotnisko.simulation.RepairService;
 import lotnisko.simulation.Simulation;
 import org.junit.Before;
 import org.junit.Test;
@@ -103,12 +104,87 @@ public class SimulationTest {
     }
 
     @Test
-    public void technicianRepairsFaster() {
+    public void nothingIsRepairedWithoutCrew() {
         Vehicle vehicle = simulation.getVehicles().get(0);
+        Road road = road("Łącznik 3");
         simulation.reportFault(vehicle, "test");
-        simulation.sendTechnician(vehicle);
-        simulation.step(8);
-        assertFalse(vehicle.isBroken());
+        simulation.reportIncident(road, "test");
+        simulation.restrict(road, "test");
+        simulation.step(5 * 60);
+        assertTrue(vehicle.isBroken());
+        assertTrue(road.isHazardous());
+        assertEquals(2, simulation.getRepairService().countUnattended());
+    }
+
+    @Test
+    public void sentCrewDrivesToVehicleAndRepairsIt() throws DispatchException {
+        Vehicle vehicle = simulation.getVehicles().get(0);
+        runUntil(() -> vehicle.getStatus() == VehicleStatus.WORKING, 30);
+        simulation.reportFault(vehicle, "test");
+        ServiceCar crew = simulation.getRepairService().send(vehicle);
+        assertEquals(VehicleStatus.DRIVING, crew.getStatus());
+        simulation.step(1);
+        assertTrue("Ekipa musi najpierw dojechać", vehicle.isBroken());
+        runUntil(() -> !vehicle.isBroken(), 20);
+        assertTrue(crew.getPosition().distanceTo(vehicle.getPosition()) < 30);
+        runUntil(crew::isAtHome, 20);
+    }
+
+    /** Ekipa dojeżdża do zagrożenia na każdej drodze, nie wjeżdżając w nie. */
+    @Test
+    public void crewRemovesHazardFromEveryRoad() throws DispatchException {
+        for (int i = 0; i < map.getRoads().size(); i++) {
+            setUp();
+            simulation.step(4);
+            Road road = map.getRoads().get(i);
+            simulation.reportIncident(road, "test");
+            ServiceCar crew = simulation.getRepairService().send(simulation.getIncidents().get(0));
+            Point a = road.getFrom().getPosition();
+            Point b = road.getTo().getPosition();
+            Point hazard = new Point((a.x() + b.x()) / 2, (a.y() + b.y()) / 2);
+            for (double t = 0; road.isHazardous(); t += 0.02) {
+                assertTrue("Za długo: " + road, t < 40);
+                assertTrue("Wjazd w zagrożenie: " + road, crew.getPosition().distanceTo(hazard) > 3);
+                simulation.step(0.02);
+            }
+            assertTrue(simulation.getIncidents().isEmpty());
+        }
+    }
+
+    @Test
+    public void onlyFreeCrewCanBeSent() throws DispatchException {
+        for (int i = 0; i < 3; i++) {
+            simulation.reportFault(simulation.getVehicles().get(i), "test");
+        }
+        RepairService repairs = simulation.getRepairService();
+        assertNotSame(repairs.send(simulation.getVehicles().get(0)), repairs.send(simulation.getVehicles().get(1)));
+        for (int i : new int[]{0, 2}) {
+            try {
+                repairs.send(simulation.getVehicles().get(i));
+                fail();
+            } catch (DispatchException e) {
+                assertEquals(DelayCause.NO_VEHICLE, e.getDelayCause());
+            }
+        }
+    }
+
+    @Test
+    public void blockedCrewReportsProblemAndCanBeSentAgain() throws DispatchException {
+        Vehicle vehicle = simulation.getVehicles().get(0);
+        runUntil(() -> vehicle.getStatus() == VehicleStatus.WORKING, 30);
+        simulation.reportFault(vehicle, "test");
+        RepairService repairs = simulation.getRepairService();
+        repairs.send(vehicle);
+        Road access = road("Dojazd " + simulation.getAircraft().stream()
+                .min(java.util.Comparator.comparing(p -> p.getPosition().distanceTo(vehicle.getPosition())))
+                .orElseThrow().getStand().getCode());
+        simulation.restrict(access, "test");
+        assertNull(repairs.getCrew(vehicle));
+        simulation.step(30);
+        assertTrue(vehicle.isBroken());
+        simulation.release(access);
+        repairs.send(vehicle);
+        runUntil(() -> !vehicle.isBroken(), 30);
     }
 
     @Test
@@ -180,17 +256,82 @@ public class SimulationTest {
     }
 
     @Test
-    public void incidentIsClosedAfterCleaningAndControl() {
+    public void incidentIsClosedAfterCleaningAndControl() throws DispatchException {
         Road road = road("Łącznik 3");
         assertTrue(simulation.reportIncident(road, "test"));
         assertFalse(simulation.reportIncident(road, "test"));
         simulation.restrict(road, "test");
-        simulation.step(9);
-        assertEquals(1, simulation.getIncidents().size());
+        simulation.getRepairService().send(simulation.getIncidents().get(0));
+        simulation.step(30);
+        assertFalse(simulation.getIncidents().get(0).needsRepair());
+        assertTrue("Przed kontrolą droga jest zamknięta", road.isHazardous());
         simulation.release(road);
         simulation.step(0.1);
         assertTrue(simulation.getIncidents().isEmpty());
         assertFalse(road.isHazardous());
+    }
+
+    /** Na każdej drodze po kolei: nic nie przejeżdża przez środek, gdzie leży zagrożenie. */
+    @Test
+    public void nothingCrossesHazard() {
+        for (int i = 0; i < map.getRoads().size(); i++) {
+            setUp();
+            simulation.step(3 + i % 5);
+            Road road = map.getRoads().get(i);
+            simulation.reportIncident(road, "test");
+            Point a = road.getFrom().getPosition();
+            Point b = road.getTo().getPosition();
+            Point hazard = new Point((a.x() + b.x()) / 2, (a.y() + b.y()) / 2);
+            for (double t = 0; t < 40; t += 0.02) {
+                simulation.step(0.02);
+                for (Vehicle vehicle : simulation.getVehicles()) {
+                    assertTrue(vehicle + " na: " + road, vehicle.getPosition().distanceTo(hazard) > 3);
+                }
+                for (Aircraft plane : simulation.getAircraft()) {
+                    assertTrue(plane + " na: " + road, plane.getPosition().distanceTo(hazard) > 3);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void vehicleTurnsBackBeforeHazard() {
+        Road road = road("Droga południowa 1");
+        Point start = road.getFrom().getPosition();
+        runUntil(() -> simulation.getVehicles().stream().anyMatch(v -> v.getStatus() == VehicleStatus.DRIVING
+                && road.contains(v.getPosition()) && v.getPosition().distanceTo(start) > 1), 10);
+        Vehicle vehicle = simulation.getVehicles().stream().filter(v -> v.getStatus() == VehicleStatus.DRIVING
+                && road.contains(v.getPosition()) && v.getPosition().distanceTo(start) > 1).findFirst().orElseThrow();
+        ServiceTask task = vehicle.getTask();
+        assertTrue(vehicle.getPosition().distanceTo(start) < road.getLength() / 2);
+        simulation.reportIncident(road, "test");
+        assertSame(road.getFrom(), vehicle.getAnchor());
+        assertSame(task, vehicle.getTask());
+        runUntil(task::isDone, 60);
+    }
+
+    @Test
+    public void aircraftAvoidsStandBehindHazard() {
+        simulation.reportIncident(road("Droga północna 1"), "test");
+        simulation.getEnvironment().addArrival();
+        runUntil(() -> simulation.countAircraft(AircraftStatus.LANDING) == 1, 5);
+        assertNull("S1 jest za zagrożeniem", map.getStands().get(0).getAircraft());
+        assertNotNull(map.getStands().get(2).getAircraft());
+    }
+
+    @Test
+    public void pushbackWaitsUntilHazardIsRemoved() throws DispatchException {
+        Aircraft plane = simulation.getAircraft().get(0);
+        Road crossing = road("Droga północna 2");
+        assertEquals("S2", plane.getStand().getCode());
+        simulation.reportIncident(crossing, "test");
+        ServiceTask pushback = plane.getPlan().find(TaskType.PUSHBACK);
+        runUntil(pushback::isReady, 60);
+        assertEquals(DelayCause.NO_ROUTE, simulation.getScheduler().getWaitingCause(pushback));
+        simulation.step(60);
+        assertEquals(0, pushback.getProgress(), 0);
+        simulation.getRepairService().send(simulation.getIncidents().get(0));
+        runUntil(pushback::isDone, 30);
     }
 
     /** Doba z losową pogodą, usterkami i blokadami: nic nie może się zakleszczyć. */
@@ -203,6 +344,13 @@ public class SimulationTest {
             Random actions = new Random(seed + 100);
             for (int minute = 0; minute < 24 * 60; minute++) {
                 long_.step(1);
+                for (Repairable fault : long_.getRepairService().getFaults()) {
+                    try {
+                        long_.getRepairService().send(fault);
+                    } catch (DispatchException e) {
+                        // ekipy zajęte albo brak przejazdu - spróbujemy za minutę
+                    }
+                }
                 if (actions.nextInt(25) == 0) {
                     List<Road> roads = long_.getMap().getRoads();
                     long_.restrict(roads.get(actions.nextInt(roads.size())), "losowa");
