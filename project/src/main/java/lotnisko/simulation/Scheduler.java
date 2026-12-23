@@ -122,7 +122,7 @@ public class Scheduler {
 
     /**
      * Dynamiczne przeplanowanie: pojazdy omijają zamknięte drogi, a zadania
-     * nieosiągalne wracają do kolejki.
+     * wstrzymane lub nieosiągalne wracają do kolejki.
      */
     public void replan(String reason) {
         int rerouted = 0;
@@ -132,7 +132,7 @@ public class Scheduler {
             if (vehicle.getStatus() == VehicleStatus.DRIVING) {
                 ServiceTask task = vehicle.getTask();
                 Optional<Route> route = findRoute(task, vehicle);
-                if (route.isEmpty()) {
+                if (route.isEmpty() || simulation.getHaltCause(task) == DelayCause.SAFETY) {
                     task.returnToQueue();
                     vehicle.stop();
                     released++;

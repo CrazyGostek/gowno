@@ -302,6 +302,12 @@ class MapView extends Pane {
                 g.strokeLine(x - 4, y - 4, x + 4, y + 4);
                 g.strokeLine(x - 4, y + 4, x + 4, y - 4);
             }
+            if (road.isHazardous()) {
+                double top = road.isRestricted() ? y - 34 : y - 12;
+                g.setFill(WARNING);
+                g.fillPolygon(new double[]{x, x + 13, x - 13}, new double[]{top, top + 22, top + 22}, 3);
+                text(g, "!", x, top + 14, 14, Color.BLACK, TextAlignment.CENTER, true);
+            }
         }
     }
 
@@ -532,8 +538,11 @@ class MapView extends Pane {
         String text = place.getName();
         if (place.isRestricted()) {
             text += "\nZablokowane: " + place.getReason();
-        } else {
+        } else if (!(item instanceof Road road && road.isHazardous())) {
             text += "\nOtwarte";
+        }
+        if (item instanceof Road road && road.isHazardous()) {
+            text += "\nZgłoszone zagrożenie - przejazd zamknięty";
         }
         return text;
     }

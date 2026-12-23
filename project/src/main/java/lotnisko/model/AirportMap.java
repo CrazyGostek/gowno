@@ -82,7 +82,7 @@ public class AirportMap {
 
     /**
      * Sprawdzenie przejezdności dróg: najkrótsza trasa (algorytm Dijkstry)
-     * omijająca odcinki zablokowane. Pusty wynik oznacza brak przejazdu.
+     * omijająca odcinki zablokowane i z zagrożeniem. Pusty wynik oznacza brak przejazdu.
      */
     public Optional<Route> findRoute(Node start, Node target) {
         record Step(Node node, double cost) {
@@ -154,8 +154,8 @@ public class AirportMap {
     }
 
     /**
-     * Zamknięta droga, na której stoi pojazd, jeśli do jej środka jeszcze nie dojechał.
-     * W innych przypadkach null.
+     * Zamknięta droga, na której stoi pojazd, jeśli do jej środka jeszcze nie dojechał
+     * (znak zagrożenia jest na środku). W innych przypadkach null.
      */
     public Road getClosedRoadAhead(Vehicle vehicle) {
         Node next = vehicle.getAnchor();

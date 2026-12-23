@@ -5,6 +5,8 @@ public class Road extends Restrictable {
     private final String name;
     private final Node from;
     private final Node to;
+    /** Na drodze jest zagrożenie (np. rozlane paliwo) - nikt przez nie nie przejeżdża. */
+    private boolean hazardous;
 
     public Road(String name, Node from, Node to) {
         this.name = name;
@@ -41,13 +43,21 @@ public class Road extends Restrictable {
         return node == from || node == to;
     }
 
-    /** Czy wolno przejechać. */
+    /** Czy wolno przejechać: bez blokady i bez zagrożenia. */
     public boolean isOpen() {
-        return !isRestricted();
+        return !isRestricted() && !hazardous;
     }
 
     /** Czy punkt leży na tym odcinku. */
     public boolean contains(Point point) {
         return from.getPosition().distanceTo(point) + point.distanceTo(to.getPosition()) - getLength() < 0.01;
+    }
+
+    public boolean isHazardous() {
+        return hazardous;
+    }
+
+    public void setHazardous(boolean hazardous) {
+        this.hazardous = hazardous;
     }
 }

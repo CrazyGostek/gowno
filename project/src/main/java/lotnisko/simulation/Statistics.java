@@ -7,6 +7,7 @@ import lotnisko.model.TaskType;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -36,10 +37,13 @@ public class Statistics {
     private final Map<TaskType, Average> waiting = new EnumMap<>(TaskType.class);
     private final Map<TaskType, Average> durations = new EnumMap<>(TaskType.class);
     private final Map<DelayCause, Double> lostTime = new EnumMap<>(DelayCause.class);
+    private final Map<String, Integer> restrictionReasons = new LinkedHashMap<>();
     private int arrivals;
     private int dispatches;
     private int replans;
     private int faults;
+    private int incidents;
+    private double suspensionTime;
 
     void recordTask(ServiceTask task, double time) {
         waiting.computeIfAbsent(task.getType(), t -> new Average()).add(task.getWaitingTime());
@@ -53,6 +57,14 @@ public class Statistics {
 
     void addLostTime(DelayCause cause, double minutes) {
         lostTime.merge(cause, minutes, Double::sum);
+    }
+
+    void recordRestriction(String reason) {
+        restrictionReasons.merge(reason, 1, Integer::sum);
+    }
+
+    void addSuspensionTime(double minutes) {
+        suspensionTime += minutes;
     }
 
     void countArrival() {
@@ -69,6 +81,10 @@ public class Statistics {
 
     void countFault() {
         faults++;
+    }
+
+    void countIncident() {
+        incidents++;
     }
 
     public double getAverageDelay() {
@@ -103,6 +119,10 @@ public class Statistics {
         return Collections.unmodifiableList(flights);
     }
 
+    public Map<String, Integer> getRestrictionReasons() {
+        return Collections.unmodifiableMap(restrictionReasons);
+    }
+
     public int getArrivals() {
         return arrivals;
     }
@@ -117,5 +137,14 @@ public class Statistics {
 
     public int getFaults() {
         return faults;
+    }
+
+    public int getIncidents() {
+        return incidents;
+    }
+
+    /** Łączny czas (w minutach) zakończonych blokad i wstrzymań. */
+    public double getSuspensionTime() {
+        return suspensionTime;
     }
 }

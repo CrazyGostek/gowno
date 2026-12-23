@@ -1,6 +1,6 @@
 package lotnisko.model;
 
-/** Usterka, którą usuwa tylko wysłana ekipa, np. zepsuty pojazd. */
+/** Usterka, którą usuwa tylko wysłana ekipa: zagrożenie na drodze albo zepsuty pojazd. */
 public interface Repairable {
     String getFaultName();
 

@@ -1,8 +1,11 @@
 package lotnisko.simulation;
 
 import lotnisko.model.AirportMap;
+import lotnisko.model.Incident;
+import lotnisko.model.Node;
 import lotnisko.model.Point;
 import lotnisko.model.Repairable;
+import lotnisko.model.Road;
 import lotnisko.model.Route;
 import lotnisko.model.ServiceCar;
 import lotnisko.model.Vehicle;
@@ -15,6 +18,8 @@ import java.util.Optional;
 
 /** Ekipy techniczne. Same nie wyjeżdżają: do każdej usterki ktoś musi je wysłać. */
 public class RepairService {
+    /** Tak daleko od zagrożenia zatrzymuje się ekipa. */
+    private static final double SAFE_DISTANCE = 22;
 
     /** Dojazd: trasa drogami i miejsce postoju przy usterce. */
     private record Access(Route route, Point place) {
@@ -37,7 +42,8 @@ public class RepairService {
 
     /** Usterki, których nikt jeszcze nie usunął. */
     public List<Repairable> getFaults() {
-        List<Repairable> faults = new ArrayList<>(simulation.getVehicles());
+        List<Repairable> faults = new ArrayList<>(simulation.getIncidents());
+        faults.addAll(simulation.getVehicles());
         faults.removeIf(fault -> !fault.needsRepair());
         return faults;
     }
@@ -87,9 +93,22 @@ public class RepairService {
     }
 
     private Optional<Access> findAccess(ServiceCar crew, Repairable fault) {
-        Vehicle vehicle = (Vehicle) fault;
-        return map.findRoute(crew.getAnchor(), vehicle.getAnchor())
-                .map(route -> new Access(route, vehicle.getPosition().plus(16, 14)));
+        if (fault instanceof Vehicle vehicle) {
+            return map.findRoute(crew.getAnchor(), vehicle.getAnchor())
+                    .map(route -> new Access(route, vehicle.getPosition().plus(16, 14)));
+        }
+        // do zagrożenia można podjechać z obu stron drogi, ale nie przez jej środek
+        Road road = ((Incident) fault).getRoad();
+        Access best = null;
+        for (Node end : List.of(road.getFrom(), road.getTo())) {
+            Optional<Route> route = map.findRoute(crew.getAnchor(), end);
+            if (route.isPresent() && (best == null || route.get().length() < best.route().length())) {
+                double distance = Math.max(0, road.getLength() / 2 - SAFE_DISTANCE);
+                best = new Access(route.get(),
+                        end.getPosition().towards(road.getOtherEnd(end).getPosition(), distance));
+            }
+        }
+        return Optional.ofNullable(best);
     }
 
     void update(double minutes) {

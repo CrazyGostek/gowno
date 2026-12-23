@@ -5,6 +5,7 @@ import lotnisko.model.*;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Random;
@@ -12,7 +13,7 @@ import java.util.Set;
 
 /**
  * Wspólny stan lotniska. Wszystkie okna (aktorzy) działają na tym samym obiekcie,
- * dlatego zmiana zrobiona przez jedną osobę jest od razu widoczna u pozostałych.
+ * dlatego blokada założona przez jedną osobę jest od razu widoczna u pozostałych.
  */
 public class Simulation {
     private static final double MAX_STEP = 0.05;
@@ -26,6 +27,7 @@ public class Simulation {
     private final AirportMap map = new AirportMap();
     private final List<Aircraft> aircraft = new ArrayList<>();
     private final List<Vehicle> vehicles = new ArrayList<>();
+    private final List<Incident> incidents = new ArrayList<>();
     private final List<SimulationEvent> events = new ArrayList<>();
     private final List<SimulationListener> listeners = new ArrayList<>();
     private final Statistics statistics = new Statistics();
@@ -92,12 +94,23 @@ public class Simulation {
             time += dt;
             environment.update(dt);
             repairService.update(dt);
+            closeIncidents();
             updateAircraft(dt);
             if (autoDispatch) {
                 scheduler.dispatchAll();
             }
             updateVehicles(dt);
             measureWaiting(dt);
+        }
+    }
+
+    private void closeIncidents() {
+        for (Incident incident : List.copyOf(incidents)) {
+            if (incident.isFinished()) {
+                incidents.remove(incident);
+                incident.getRoad().setHazardous(false);
+                log(EventLevel.INFO, "Zamknięto zgłoszenie: " + incident);
+            }
         }
     }
 
@@ -114,7 +127,7 @@ public class Simulation {
                     }
                 }
                 case TAXIING_IN -> {
-                    // przed zamkniętym stanowiskiem lub drogą samolot czeka na drodze kołowania
+                    // przed zablokowanym stanowiskiem lub zagrożeniem samolot czeka na drodze kołowania
                     boolean mustWait = plane.getPathLength() == 1 && (plane.getStand().isRestricted()
                             || AirportMap.isBeforeCrossing(plane.getPosition())
                             && !map.isCrossingOpen(plane.getStand()));
@@ -255,6 +268,9 @@ public class Simulation {
     /** Powód, dla którego praca przy samolocie musi stać; null oznacza, że wolno pracować. */
     public DelayCause getHaltCause(ServiceTask task) {
         Aircraft plane = task.getAircraft();
+        if (map.getApron().isRestricted() || plane.isRestricted() || plane.getStand().isRestricted()) {
+            return DelayCause.SAFETY;
+        }
         if (task.getType() == TaskType.PUSHBACK && !AirportMap.isBeforeCrossing(plane.getPosition())
                 && !map.isCrossingOpen(plane.getStand())) {
             return DelayCause.NO_ROUTE;
@@ -361,6 +377,53 @@ public class Simulation {
         scheduler.replan("usterka " + vehicle.getCode());
     }
 
+    // --- Służby Bezpieczeństwa ---
+
+    /** Blokada drogi lub stanowiska albo wstrzymanie obsługi. */
+    public void restrict(Restrictable target, String reason) {
+        if (target.isRestricted()) {
+            return;
+        }
+        target.restrict(reason, time);
+        statistics.recordRestriction(reason);
+        log(EventLevel.ALARM, "Wstrzymano: " + target.getName() + " - " + reason);
+        scheduler.replan("blokada");
+    }
+
+    /** Wznowienie po kontroli. */
+    public void release(Restrictable target) {
+        if (!target.isRestricted()) {
+            return;
+        }
+        statistics.addSuspensionTime(time - target.getRestrictedSince());
+        target.release();
+        log(EventLevel.INFO, "Wznowiono po kontroli: " + target.getName());
+        scheduler.replan("wznowienie");
+    }
+
+    public List<Restrictable> getRestricted() {
+        List<Restrictable> all = new ArrayList<>();
+        all.add(map.getApron());
+        all.addAll(map.getStands());
+        all.addAll(aircraft);
+        all.addAll(map.getRoads());
+        all.removeIf(item -> !item.isRestricted());
+        all.sort(Comparator.comparing(Restrictable::getRestrictedSince));
+        return all;
+    }
+
+    /** Zagrożenie zamyka drogę, a kolejka jest przeplanowana; jedna droga może mieć tylko jedno otwarte zgłoszenie. */
+    public boolean reportIncident(Road road, String description) {
+        if (road.isHazardous()) {
+            return false;
+        }
+        incidents.add(new Incident(road, description));
+        statistics.countIncident();
+        log(EventLevel.WARNING, "Zagrożenie: " + description + " - " + road.getName());
+        scheduler.replan("zagrożenie");
+        return true;
+    }
+
     // --- ruch lotniczy ---
 
     void addAircraft(Aircraft plane) {
@@ -417,6 +480,10 @@ public class Simulation {
 
     public List<Vehicle> getVehicles() {
         return Collections.unmodifiableList(vehicles);
+    }
+
+    public List<Incident> getIncidents() {
+        return Collections.unmodifiableList(incidents);
     }
 
     /** Zdarzenia od najnowszego. */

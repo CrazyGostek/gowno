@@ -1,5 +1,6 @@
 package lotnisko.gui;
 
+import lotnisko.model.Incident;
 import lotnisko.model.Repairable;
 import lotnisko.model.ServiceCar;
 import lotnisko.model.VehicleStatus;
@@ -45,7 +46,7 @@ public class RepairSection extends VBox {
         list.getSelectionModel().selectedItemProperty().addListener((o, old, fault) -> {
             error = "";
             if (fault != null) {
-                mapView.setSelected(fault);
+                mapView.setSelected(fault instanceof Incident incident ? incident.getRoad() : fault);
                 onSelect.accept(fault);
             }
             refresh();

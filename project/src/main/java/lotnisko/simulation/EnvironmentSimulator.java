@@ -2,22 +2,26 @@ package lotnisko.simulation;
 
 import lotnisko.model.Aircraft;
 import lotnisko.model.AircraftStatus;
+import lotnisko.model.Road;
 import lotnisko.model.Vehicle;
 import lotnisko.model.VehicleStatus;
 
 import java.util.List;
 import java.util.Random;
 
-/** Symulator ruchu: przyloty i losowe usterki. */
+/** Symulator ruchu: przyloty i losowe incydenty. */
 public class EnvironmentSimulator {
     /** Średni odstęp między przylotami w minutach. */
     private static final double ARRIVAL_INTERVAL = 12;
     private static final int MAX_WAITING_AIRCRAFT = 4;
     private static final double FAULT_CHANCE = 0.0025;
+    private static final double INCIDENT_CHANCE = 0.012;
     private static final String[] AIRLINES = {"LO", "FR", "W6", "LH", "KL"};
     private static final String[] MODELS = {"A320", "B737", "E195", "A321"};
     private static final List<String> FAULTS =
             List.of("Awaria hydrauliki", "Przebita opona", "Awaria silnika", "Usterka hamulców");
+    private static final List<String> HAZARDS =
+            List.of("Rozlane paliwo", "Ciało obce na drodze", "Rozsypany bagaż", "Uszkodzona nawierzchnia");
 
     private final Simulation simulation;
     private final Random random;
@@ -64,6 +68,11 @@ public class EnvironmentSimulator {
             if (vehicle.getStatus() == VehicleStatus.WORKING && random.nextDouble() < FAULT_CHANCE * minutes) {
                 simulation.reportFault(vehicle, FAULTS.get(random.nextInt(FAULTS.size())));
             }
+        }
+        if (random.nextDouble() < INCIDENT_CHANCE * minutes) {
+            List<Road> roads = simulation.getMap().getRoads();
+            simulation.reportIncident(roads.get(random.nextInt(roads.size())),
+                    HAZARDS.get(random.nextInt(HAZARDS.size())));
         }
     }
 

@@ -79,6 +79,7 @@ class DashboardWindow implements SimulationListener {
         return switch (user.role()) {
             case COORDINATOR -> new CoordinatorPanel(simulation, user, mapView);
             case OPERATOR -> new OperatorPanel(simulation, user, mapView);
+            case SAFETY -> new SafetyPanel(simulation, user, mapView);
         };
     }
 
@@ -127,10 +128,17 @@ class DashboardWindow implements SimulationListener {
     }
 
     private void refreshAlarm() {
+        String text = "";
+        if (simulation.getMap().getApron().isRestricted()) {
+            text = "✕ Cała płyta wstrzymana: " + simulation.getMap().getApron().getReason();
+        }
         long waiting = simulation.getRepairService().countUnattended();
-        alarm.setText("▲ Usterki bez wysłanej ekipy: " + waiting);
-        alarm.setVisible(waiting > 0);
-        alarm.setManaged(waiting > 0);
+        if (waiting > 0) {
+            text += (text.isEmpty() ? "" : "\n") + "▲ Usterki bez wysłanej ekipy: " + waiting;
+        }
+        alarm.setText(text);
+        alarm.setVisible(!text.isEmpty());
+        alarm.setManaged(!text.isEmpty());
     }
 
     void show() {
