@@ -1,5 +1,6 @@
 package lotnisko.gui;
 
+import lotnisko.auth.User;
 import lotnisko.model.AircraftStatus;
 import lotnisko.simulation.EventLevel;
 import lotnisko.simulation.Simulation;
@@ -17,16 +18,23 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 
-/** Główne okno: płyta lotniska i dziennik zdarzeń. */
+/** Główne okno zalogowanej osoby: płyta po lewej, panel jej roli po prawej. */
 class DashboardWindow implements SimulationListener {
+    private final AirportApp app;
     private final Simulation simulation;
-    private final Stage stage;
+    private final User user;
+    private final Stage stage = new Stage();
     private final MapView mapView;
+    private final RolePanel panel;
 
     @FXML
     private BorderPane root;
     @FXML
     private VBox mapSide;
+    @FXML
+    private Label role;
+    @FXML
+    private Label userName;
     @FXML
     private Label clock;
     @FXML
@@ -34,25 +42,41 @@ class DashboardWindow implements SimulationListener {
     @FXML
     private ListView<SimulationEvent> log;
 
-    DashboardWindow(Simulation simulation, Stage stage) {
+    DashboardWindow(AirportApp app, Simulation simulation, User user) {
+        this.app = app;
         this.simulation = simulation;
-        this.stage = stage;
+        this.user = user;
         mapView = new MapView(simulation);
+        panel = createPanel();
 
         Ui.load("main_window.fxml", this);
+        role.setText(user.role().toString());
+        userName.setText(user.displayName());
         VBox.setVgrow(mapView, Priority.ALWAYS);
         mapSide.getChildren().add(0, mapView);
+        root.setRight(panel);
         createLog();
 
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
         Scene scene = new Scene(root, Math.min(1420, screen.getWidth() - 20), Math.min(860, screen.getHeight() - 50));
         Ui.applyStyle(scene);
-        stage.setTitle("Lotnisko");
+        stage.setTitle("Lotnisko - " + user.role());
         stage.setMinWidth(1000);
         stage.setMinHeight(600);
         stage.setScene(scene);
+        stage.setOnCloseRequest(e -> {
+            e.consume();
+            logout();
+        });
         simulation.addListener(this);
         log.getItems().setAll(simulation.getEvents());
+    }
+
+    /** Tu login zamienia się na wersję programu: każda rola ma własny panel. */
+    private RolePanel createPanel() {
+        return switch (user.role()) {
+            case COORDINATOR -> new CoordinatorPanel(simulation, user, mapView);
+        };
     }
 
     private void createLog() {
@@ -95,10 +119,39 @@ class DashboardWindow implements SimulationListener {
         long parked = simulation.countAircraft(AircraftStatus.AT_STAND);
         traffic.setText("Na stanowiskach: " + parked + "/" + simulation.getMap().getStands().size()
                 + "   W powietrzu: " + simulation.countAircraft(AircraftStatus.WAITING_TO_LAND));
+        panel.refresh();
     }
 
     void show() {
         refresh();
         stage.show();
+    }
+
+    @FXML
+    private void loginAnother() {
+        app.showLogin();
+    }
+
+    @FXML
+    private void logout() {
+        app.closeDashboard(this);
+    }
+
+    void close() {
+        simulation.removeListener(this);
+        panel.onLogout();
+        stage.close();
+    }
+
+    User getUser() {
+        return user;
+    }
+
+    Stage getStage() {
+        return stage;
+    }
+
+    RolePanel getPanel() {
+        return panel;
     }
 }

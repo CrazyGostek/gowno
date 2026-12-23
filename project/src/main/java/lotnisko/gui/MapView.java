@@ -15,6 +15,8 @@ import javafx.scene.text.TextAlignment;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 
 /** Rysuje płytę lotniska: drogi, stanowiska, samoloty i wszystkie pojazdy. */
 class MapView extends Pane {
@@ -27,6 +29,7 @@ class MapView extends Pane {
     private static final Color TEXT = Color.web("#e8edf2");
     private static final Color TEXT_DIM = Color.web("#a3afbb");
     private static final Color AIRCRAFT = Color.web("#dde3ea");
+    private static final Color SELECTION = Color.web("#ffffff");
     private static final Color CRITICAL = Color.web("#dc3c3d");
     private static final Color WARNING = Color.web("#fbb315");
     private static final Color GOOD = Color.web("#0aac23");
@@ -50,6 +53,13 @@ class MapView extends Pane {
     private final Canvas canvas = new Canvas();
     private final Map<Object, Shown> shown = new HashMap<>();
 
+    private Set<Class<?>> selectable = Set.of();
+    private Consumer<Object> onSelect = item -> {
+    };
+    private Object selected;
+    private List<Node> previewRoute = List.of();
+    private boolean showAllRoutes;
+
     private double scale = 1;
     private double offsetX;
     private double offsetY;
@@ -62,6 +72,13 @@ class MapView extends Pane {
         setMinSize(300, 200);
         canvas.setOnMouseMoved(e -> mouse = toMap(e.getX(), e.getY()));
         canvas.setOnMouseExited(e -> mouse = null);
+        canvas.setOnMouseClicked(e -> {
+            Object item = findItem(toMap(e.getX(), e.getY()), true);
+            if (item != null) {
+                selected = item;
+                onSelect.accept(item);
+            }
+        });
     }
 
     @Override
@@ -70,32 +87,57 @@ class MapView extends Pane {
         canvas.setHeight(getHeight());
     }
 
+    /** Które elementy mapy można kliknąć w tej roli i co się wtedy dzieje. */
+    void setSelection(Set<Class<?>> types, Consumer<Object> action) {
+        selectable = types;
+        onSelect = action;
+    }
+
+    void setSelected(Object item) {
+        selected = item;
+    }
+
+    void setPreviewRoute(List<Node> route) {
+        previewRoute = route;
+    }
+
+    void setShowAllRoutes(boolean show) {
+        showAllRoutes = show;
+    }
+
     private Point toMap(double x, double y) {
         return new Point((x - offsetX) / scale, (y - offsetY) / scale);
     }
 
     /** Element pod kursorem; pojazdy mają pierwszeństwo przed samolotami i drogami. */
-    private Object findItem(Point point) {
+    private Object findItem(Point point, boolean onlySelectable) {
         for (Vehicle vehicle : simulation.getVehicles()) {
             Shown at = shown.get(vehicle);
-            if (at != null && Math.hypot(at.x - point.x(), at.y - point.y()) < 14) {
+            if (at != null && Math.hypot(at.x - point.x(), at.y - point.y()) < 14
+                    && (!onlySelectable || selectable.contains(Vehicle.class))) {
                 return vehicle;
             }
         }
-        for (Aircraft plane : simulation.getAircraft()) {
-            if (plane.getPosition().distanceTo(point) < 42) {
-                return plane;
+        if (!onlySelectable || selectable.contains(Aircraft.class)) {
+            for (Aircraft plane : simulation.getAircraft()) {
+                if (plane.getPosition().distanceTo(point) < 42) {
+                    return plane;
+                }
             }
         }
-        for (Road road : map.getRoads()) {
-            if (distanceToRoad(road, point) < 9) {
-                return road;
+        if (!onlySelectable || selectable.contains(Road.class)) {
+            for (Road road : map.getRoads()) {
+                if (distanceToRoad(road, point) < 9) {
+                    return road;
+                }
             }
         }
-        for (Stand stand : map.getStands()) {
-            Point center = stand.getPosition();
-            if (Math.abs(point.x() - center.x()) < 70 && point.y() > 260 && point.y() < 408) {
-                return stand;
+        if (!onlySelectable || selectable.contains(Stand.class)) {
+            for (Stand stand : map.getStands()) {
+                Point center = stand.getPosition();
+                if (Math.abs(point.x() - center.x()) < 70 && point.y() > 260 && point.y() < 408) {
+                    return stand;
+                }
             }
         }
         return null;
@@ -209,8 +251,8 @@ class MapView extends Pane {
                 g.setFill(CRITICAL.deriveColor(0, 1, 1, 0.22));
                 g.fillRoundRect(x - 70, 262, 140, 146, 10, 10);
             }
-            g.setStroke(blocked ? CRITICAL : Color.web("#5d6975"));
-            g.setLineWidth(blocked ? 2 : 1);
+            g.setStroke(selected == stand ? SELECTION : blocked ? CRITICAL : Color.web("#5d6975"));
+            g.setLineWidth(selected == stand ? 3 : blocked ? 2 : 1);
             g.strokeRoundRect(x - 70, 262, 140, 146, 10, 10);
             text(g, stand.getCode(), x - 60, 276, 14, TEXT, TextAlignment.LEFT, true);
             if (blocked) {
@@ -237,6 +279,11 @@ class MapView extends Pane {
             Point b = road.getTo().getPosition();
             double x = (a.x() + b.x()) / 2;
             double y = (a.y() + b.y()) / 2;
+            if (selected == road) {
+                g.setStroke(SELECTION);
+                g.setLineWidth(3);
+                line(g, road);
+            }
             if (road.isRestricted()) {
                 g.setStroke(CRITICAL);
                 g.setLineWidth(7);
@@ -259,9 +306,11 @@ class MapView extends Pane {
 
     private void drawRoutes(GraphicsContext g) {
         for (Vehicle vehicle : simulation.getVehicles()) {
-            if (vehicle.getStatus() == VehicleStatus.DRIVING) {
-                g.setStroke(colorOf(vehicle).deriveColor(0, 1, 1, 0.4));
-                g.setLineWidth(2);
+            boolean important = vehicle == selected;
+            if (vehicle.getDestination() != null && (important
+                    || showAllRoutes && vehicle.getStatus() == VehicleStatus.DRIVING)) {
+                g.setStroke(colorOf(vehicle).deriveColor(0, 1, 1, important ? 0.95 : 0.4));
+                g.setLineWidth(important ? 4 : 2);
                 g.beginPath();
                 g.moveTo(vehicle.getPosition().x(), vehicle.getPosition().y());
                 for (Node node : vehicle.getRoute()) {
@@ -270,6 +319,18 @@ class MapView extends Pane {
                 g.lineTo(vehicle.getDestination().x(), vehicle.getDestination().y());
                 g.stroke();
             }
+        }
+        if (previewRoute.size() > 1) {
+            g.setStroke(SELECTION);
+            g.setLineWidth(3);
+            g.setLineDashes(8, 6);
+            g.beginPath();
+            g.moveTo(previewRoute.get(0).getPosition().x(), previewRoute.get(0).getPosition().y());
+            for (Node node : previewRoute) {
+                g.lineTo(node.getPosition().x(), node.getPosition().y());
+            }
+            g.stroke();
+            g.setLineDashes();
         }
     }
 
@@ -308,6 +369,11 @@ class MapView extends Pane {
         g.fillRoundRect(-45, -6, 90, 12, 24, 12);
         g.setFill(Color.web("#5b6a79"));
         g.fillOval(34, -3, 6, 6);
+        if (plane == selected) {
+            g.setStroke(SELECTION);
+            g.setLineWidth(2);
+            g.strokeOval(-54, -54, 108, 108);
+        }
         g.restore();
 
         if (!plane.isAtStand()) {
@@ -343,6 +409,11 @@ class MapView extends Pane {
         Shown at = smooth(vehicle, x, y, vehicle.getHeading(), seconds);
         g.save();
         g.translate(at.x, at.y);
+        if (vehicle == selected) {
+            g.setStroke(SELECTION);
+            g.setLineWidth(2);
+            g.strokeOval(-17, -17, 34, 34);
+        }
         g.rotate(at.heading);
         g.setFill(GROUND);
         g.fillRoundRect(-12, -7, 24, 14, 6, 6);
@@ -391,7 +462,7 @@ class MapView extends Pane {
         if (mouse == null) {
             return;
         }
-        Object item = findItem(mouse);
+        Object item = findItem(mouse, false);
         if (item == null) {
             return;
         }

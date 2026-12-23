@@ -71,14 +71,19 @@ public class SimulationTest {
     @Test
     public void longRandomRunKeepsMoving() {
         for (int seed = 0; seed < 5; seed++) {
-            Simulation long_ = new Simulation(new Random(seed));
+            Random random = new Random(seed);
+            Simulation long_ = new Simulation(random);
             long_.populate();
             for (int minute = 0; minute < 24 * 60; minute++) {
                 long_.step(1);
             }
-            Aircraft last = long_.getAircraft().get(long_.getAircraft().size() - 1);
-            long_.step(300);
-            assertFalse("Symulacja stanęła", long_.getAircraft().contains(last));
+            int before = long_.getStatistics().getFlights().size();
+            long_.step(180);
+            int after = long_.getStatistics().getFlights().size();
+            System.out.printf("ziarno %d: odloty %d, punktualność %.0f%%, śr. opóźnienie %.1f min%n",
+                    seed, after, long_.getStatistics().getPunctuality(),
+                    long_.getStatistics().getAverageDelay());
+            assertTrue("Symulacja stanęła", after > before + 5);
         }
     }
 }

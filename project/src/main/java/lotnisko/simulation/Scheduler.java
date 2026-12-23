@@ -73,6 +73,7 @@ public class Scheduler {
         Route route = checkDispatch(task, vehicle);
         task.assign(vehicle);
         vehicle.driveToTask(task, route);
+        simulation.getStatistics().countDispatch();
     }
 
     /** Wysyła najbliższe wolne pojazdy do kolejnych zadań z kolejki. */
@@ -144,7 +145,10 @@ public class Scheduler {
                 sendHome(vehicle);
             }
         }
-        dispatchAll();
+        if (simulation.isAutoDispatch()) {
+            dispatchAll();
+        }
+        simulation.getStatistics().countReplan();
         String result = (rerouted > 0 ? ", objazdy: " + rerouted : "")
                 + (released > 0 ? ", zawrócone pojazdy: " + released : "");
         simulation.log(EventLevel.INFO, "Przeplanowano kolejkę (" + reason + ")" + result);

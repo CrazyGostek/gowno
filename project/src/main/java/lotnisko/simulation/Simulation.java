@@ -27,6 +27,7 @@ public class Simulation {
     private final List<Vehicle> vehicles = new ArrayList<>();
     private final List<SimulationEvent> events = new ArrayList<>();
     private final List<SimulationListener> listeners = new ArrayList<>();
+    private final Statistics statistics = new Statistics();
     private final Scheduler scheduler = new Scheduler(this);
     private final EnvironmentSimulator environment;
 
@@ -70,6 +71,7 @@ public class Simulation {
             plane.setStand(stand);
             stand.setAircraft(plane);
             aircraft.add(plane);
+            statistics.countArrival();
             parkAircraft(plane, TURNAROUND + 8 * i);
         }
     }
@@ -92,6 +94,7 @@ public class Simulation {
                 scheduler.dispatchAll();
             }
             updateVehicles(dt);
+            measureWaiting(dt);
         }
     }
 
@@ -223,9 +226,11 @@ public class Simulation {
             vehicle.follow(plane);
         }
         if (finished) {
+            statistics.recordTask(task, time);
             vehicle.finishTask();
             if (task.getType() == TaskType.PUSHBACK) {
                 plane.setStatus(AircraftStatus.PUSHED_BACK);
+                statistics.recordDeparture(plane, time);
                 log(EventLevel.INFO, plane.getFlight() + " gotowy do odlotu, opóźnienie "
                         + Math.round(Math.max(0, time - plane.getScheduledDeparture())) + " min");
             }
@@ -256,7 +261,31 @@ public class Simulation {
         return false;
     }
 
-    // --- plany obsługi ---
+    private void measureWaiting(double dt) {
+        for (Aircraft plane : aircraft) {
+            if (plane.isAtStand() && plane.getPlan() == null) {
+                statistics.addLostTime(DelayCause.NO_PLAN, dt);
+            }
+        }
+        for (ServiceTask task : scheduler.getQueue()) {
+            task.addWaiting(dt);
+            statistics.addLostTime(scheduler.getWaitingCause(task), dt);
+        }
+        for (ServiceTask task : scheduler.getActiveTasks()) {
+            DelayCause cause = switch (task.getVehicle().getStatus()) {
+                case DRIVING -> DelayCause.DRIVING;
+                default -> getHaltCause(task);
+            };
+            if (cause != null) {
+                statistics.addLostTime(cause, dt);
+                if (task.getStatus() == TaskStatus.ASSIGNED) {
+                    task.addWaiting(dt);
+                }
+            }
+        }
+    }
+
+    // --- Koordynator Płyty ---
 
     /** Tworzy plan obsługi; kolejność i zależności zadań wyznacza {@link ServicePlan}. */
     public void createPlan(Aircraft plane, Collection<TaskType> types) {
@@ -273,10 +302,16 @@ public class Simulation {
         createPlan(plane, EnumSet.allOf(TaskType.class));
     }
 
+    public void raisePriority(Aircraft plane) {
+        plane.setPriority(plane.getPriority() + 1);
+        scheduler.replan("priorytet dla " + plane.getFlight());
+    }
+
     // --- ruch lotniczy ---
 
     void addAircraft(Aircraft plane) {
         aircraft.add(plane);
+        statistics.countArrival();
         log(EventLevel.INFO, plane.getFlight() + " zgłasza się do lądowania");
     }
 
@@ -335,6 +370,10 @@ public class Simulation {
         return Collections.unmodifiableList(events);
     }
 
+    public Statistics getStatistics() {
+        return statistics;
+    }
+
     public Scheduler getScheduler() {
         return scheduler;
     }
@@ -347,16 +386,24 @@ public class Simulation {
         return time;
     }
 
+    public boolean isAutoPlanning() {
+        return autoPlanning;
+    }
+
     public void setAutoPlanning(boolean autoPlanning) {
         this.autoPlanning = autoPlanning;
         if (autoPlanning) {
-            // samoloty, które czekały na plan
+            // samoloty, które czekały na decyzję koordynatora
             for (Aircraft plane : aircraft) {
                 if (plane.isAtStand() && plane.getPlan() == null) {
                     createDefaultPlan(plane);
                 }
             }
         }
+    }
+
+    public boolean isAutoDispatch() {
+        return autoDispatch;
     }
 
     public void setAutoDispatch(boolean autoDispatch) {

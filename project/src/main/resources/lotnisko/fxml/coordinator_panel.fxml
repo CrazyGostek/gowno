@@ -13,7 +13,6 @@
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
 <?import lotnisko.gui.BarList?>
-<?import lotnisko.gui.RepairSection?>
 <?import lotnisko.gui.StatTile?>
 <?import lotnisko.model.TaskType?>
 
@@ -37,10 +36,6 @@
                         <Label styleClass="section-title" text="Tryb pracy"/>
                         <CheckBox fx:id="autoPlanning" text="Twórz plany automatycznie" onAction="#changeAutoPlanning"/>
                         <CheckBox fx:id="autoDispatch" text="Wysyłaj pojazdy automatycznie" onAction="#changeAutoDispatch"/>
-                    </VBox>
-                    <VBox styleClass="section" spacing="8">
-                        <Label styleClass="section-title" text="Usterki do naprawy"/>
-                        <RepairSection fx:id="repairs"/>
                     </VBox>
                     <VBox styleClass="section" spacing="8">
                         <Label styleClass="section-title" text="Samoloty na stanowiskach"/>
@@ -73,7 +68,7 @@
                                 </CheckBox>
                             </VBox>
                             <Label styleClass="secondary" wrapText="true" minHeight="-Infinity"
-                                   text="Wypychanie jest dodawane zawsze, a odladzanie przy gołoledzi. Kolejność i zależności program wyznaczy sam."/>
+                                   text="Wypychanie jest dodawane zawsze. Kolejność i zależności program wyznaczy sam."/>
                             <Button styleClass="primary" text="Utwórz plan obsługi" onAction="#createPlan"/>
                         </VBox>
                         <Label fx:id="planTasks"/>
