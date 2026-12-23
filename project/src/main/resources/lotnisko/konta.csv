@@ -1,0 +1,7 @@
+# login;hasło;rola;nazwa wyświetlana
+# Konta demonstracyjne. Role: COORDINATOR, OPERATOR, SAFETY, ENVIRONMENT
+koordynator;plyta1;COORDINATOR;Koordynator zmiany
+operator1;pojazd1;OPERATOR;Operator 1
+operator2;pojazd2;OPERATOR;Operator 2
+sluzby;kontrola1;SAFETY;Oficer bezpieczeństwa
+symulator;pogoda1;ENVIRONMENT;Operator symulatora
