@@ -14,7 +14,7 @@ Najpierw powstał prototyp całości (gałąź `gowno`). Na gałęzi `etapy` pro
 
 | Etap | Co wchodzi | Najważniejsze klasy | Stan |
 |---|---|---|---|
-| 1. Mapa płyty | pas startowy, drogi, stanowiska i wyznaczanie najkrótszej trasy | `AirportMap`, `Road`, `Node`, `MapView` | w planie |
+| 1. Mapa płyty | pas startowy, drogi, stanowiska i wyznaczanie najkrótszej trasy | `AirportMap`, `Road`, `Node`, `MapView` | gotowe |
 | 2. Symulacja | samoloty lądują i odlatują, a pojazdy obsługują je według planu | `Simulation`, `Scheduler`, `ServicePlan`, `Vehicle` | w planie |
 | 3. Logowanie i koordynator | konta, panel koordynatora płyty, statystyki opóźnień | `LoginService`, `CoordinatorPanel`, `Statistics` | w planie |
 | 4. Technik i usterki | panel operatora, zgłaszanie usterek, wysyłanie ekip technicznych | `OperatorPanel`, `RepairService`, `ServiceCar` | w planie |
