@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+<?import lotnisko.gui.BarList?>
+<?import lotnisko.gui.RepairSection?>
+<?import lotnisko.gui.StatTile?>
+<?import lotnisko.model.TaskType?>
+
+<fx:root type="VBox" styleClass="role-panel" minWidth="410" prefWidth="410" maxWidth="410"
+         xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1">
+    <GridPane hgap="8" vgap="8">
+        <columnConstraints>
+            <ColumnConstraints percentWidth="50"/>
+            <ColumnConstraints percentWidth="50"/>
+        </columnConstraints>
+        <StatTile fx:id="punctuality" title="Punktualność" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
+        <StatTile fx:id="delay" title="Średnie opóźnienie" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+        <StatTile fx:id="queueSize" title="Zadania w kolejce" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
+        <StatTile fx:id="vehiclesFree" title="Wolne pojazdy" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+    </GridPane>
+    <TabPane tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
+        <Tab text="Działania">
+            <ScrollPane fitToWidth="true" hbarPolicy="NEVER">
+                <VBox styleClass="tab-body">
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Tryb pracy"/>
+                        <CheckBox fx:id="autoPlanning" text="Twórz plany automatycznie" onAction="#changeAutoPlanning"/>
+                        <CheckBox fx:id="autoDispatch" text="Wysyłaj pojazdy automatycznie" onAction="#changeAutoDispatch"/>
+                    </VBox>
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Usterki do naprawy"/>
+                        <RepairSection fx:id="repairs"/>
+                    </VBox>
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Samoloty na stanowiskach"/>
+                        <ListView fx:id="aircraftList" minHeight="150" prefHeight="150">
+                            <placeholder>
+                                <Label styleClass="secondary" wrapText="true" minHeight="-Infinity"
+                                       text="Brak samolotów na stanowiskach."/>
+                            </placeholder>
+                        </ListView>
+                        <Label fx:id="planTitle" styleClass="secondary" wrapText="true" minHeight="-Infinity"/>
+                        <VBox fx:id="newPlan" spacing="6">
+                            <VBox fx:id="taskChoices" spacing="6">
+                                <CheckBox text="Wysiadanie pasażerów" selected="true">
+                                    <userData><TaskType fx:value="DEBOARDING"/></userData>
+                                </CheckBox>
+                                <CheckBox text="Rozładunek bagażu" selected="true">
+                                    <userData><TaskType fx:value="UNLOADING"/></userData>
+                                </CheckBox>
+                                <CheckBox text="Catering" selected="true">
+                                    <userData><TaskType fx:value="CATERING"/></userData>
+                                </CheckBox>
+                                <CheckBox text="Tankowanie" selected="true">
+                                    <userData><TaskType fx:value="REFUELING"/></userData>
+                                </CheckBox>
+                                <CheckBox text="Załadunek bagażu" selected="true">
+                                    <userData><TaskType fx:value="LOADING"/></userData>
+                                </CheckBox>
+                                <CheckBox text="Wsiadanie pasażerów" selected="true">
+                                    <userData><TaskType fx:value="BOARDING"/></userData>
+                                </CheckBox>
+                            </VBox>
+                            <Label styleClass="secondary" wrapText="true" minHeight="-Infinity"
+                                   text="Wypychanie jest dodawane zawsze, a odladzanie przy gołoledzi. Kolejność i zależności program wyznaczy sam."/>
+                            <Button styleClass="primary" text="Utwórz plan obsługi" onAction="#createPlan"/>
+                        </VBox>
+                        <Label fx:id="planTasks"/>
+                        <Button fx:id="priorityButton" text="Podnieś priorytet" onAction="#raisePriority"/>
+                    </VBox>
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Kolejka zadań"/>
+                        <ListView fx:id="queueList" minHeight="130" prefHeight="130">
+                            <placeholder>
+                                <Label styleClass="secondary" wrapText="true" minHeight="-Infinity"
+                                       text="Kolejka jest pusta."/>
+                            </placeholder>
+                        </ListView>
+                        <ComboBox fx:id="vehicleBox" maxWidth="Infinity" promptText="Wybierz pojazd"/>
+                        <Label fx:id="routeInfo" styleClass="secondary" wrapText="true" minHeight="-Infinity"/>
+                        <HBox spacing="8">
+                            <Button fx:id="dispatchButton" styleClass="primary" text="Wyślij pojazd" onAction="#dispatch"/>
+                            <Button text="Przeplanuj kolejkę" onAction="#replan"/>
+                        </HBox>
+                    </VBox>
+                </VBox>
+            </ScrollPane>
+        </Tab>
+        <Tab text="Statystyki">
+            <ScrollPane fitToWidth="true" hbarPolicy="NEVER">
+                <VBox styleClass="tab-body">
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Wąskie gardła"/>
+                        <Label styleClass="secondary" wrapText="true" minHeight="-Infinity"
+                               text="Średni czas od gotowości zadania do jego rozpoczęcia"/>
+                        <BarList fx:id="bottlenecks" emptyText="Dane pojawią się po pierwszych zadaniach."/>
+                    </VBox>
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Przyczyny oczekiwania"/>
+                        <Label styleClass="secondary" wrapText="true" minHeight="-Infinity"
+                               text="Suma minut oczekiwania wszystkich zadań"/>
+                        <BarList fx:id="causes" emptyText="Na razie nic nie czeka."/>
+                    </VBox>
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Opóźnienia ostatnich odlotów"/>
+                        <BarList fx:id="flights" emptyText="Dane pojawią się po pierwszym odlocie."/>
+                    </VBox>
+                    <VBox styleClass="section" spacing="8">
+                        <Label styleClass="section-title" text="Podsumowanie zmiany"/>
+                        <Label fx:id="counters" styleClass="secondary" wrapText="true" minHeight="-Infinity"/>
+                    </VBox>
+                </VBox>
+            </ScrollPane>
+        </Tab>
+    </TabPane>
+</fx:root>

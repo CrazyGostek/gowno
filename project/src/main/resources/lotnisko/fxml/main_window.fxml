@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane fx:id="root" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1">
+    <top>
+        <VBox>
+            <HBox styleClass="top-bar" spacing="18" alignment="CENTER_LEFT">
+                <Label fx:id="role" styleClass="role"/>
+                <Label fx:id="clock" styleClass="clock"/>
+                <Label fx:id="weather"/>
+                <Label fx:id="traffic"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Label fx:id="userName" styleClass="secondary" wrapText="true" minHeight="-Infinity"/>
+                <Button text="Zaloguj kolejną osobę" onAction="#loginAnother"/>
+                <Button text="Wyloguj" onAction="#logout"/>
+            </HBox>
+            <Label fx:id="alarm" styleClass="alarm" maxWidth="Infinity"/>
+        </VBox>
+    </top>
+    <center>
+        <!-- mapa płyty jest rysowana w klasie MapView i dokładana na górę -->
+        <VBox fx:id="mapSide" styleClass="map-side" spacing="8">
+            <Label styleClass="section-title" text="Dziennik zdarzeń"/>
+            <ListView fx:id="log" styleClass="log" minHeight="130" prefHeight="130"/>
+        </VBox>
+    </center>
+    <!-- z prawej strony program wstawia panel roli -->
+</BorderPane>
