@@ -50,7 +50,7 @@ class CoordinatorPanel extends RolePanel {
 
     CoordinatorPanel(Simulation simulation, User user, MapView mapView) {
         super(simulation, user, mapView);
-        repairs = new RepairSection(simulation, mapView, fault -> true, fault -> { });
+        repairs = new RepairSection(simulation, mapView, true, fault -> true, fault -> { });
         aircraftList = Ui.list(150, "Brak samolotów na stanowiskach.", this::aircraftTitle, this::aircraftDetail);
         queueList = Ui.list(130, "Kolejka jest pusta.", ServiceTask::toString, this::queueDetail);
         aircraftList.getSelectionModel().selectedItemProperty().addListener((o, old, plane) -> {

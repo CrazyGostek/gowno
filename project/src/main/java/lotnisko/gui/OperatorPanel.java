@@ -58,7 +58,7 @@ class OperatorPanel extends RolePanel {
         progress.setMaxWidth(Double.MAX_VALUE);
         taskInfo.setWrapText(true);
         faultButton.getStyleClass().add("danger");
-        repairs = new RepairSection(simulation, mapView, fault -> true, fault -> { });
+        repairs = new RepairSection(simulation, mapView, false, fault -> fault instanceof Vehicle, fault -> { });
         upcoming = Ui.list(120, "Żadne zadanie nie czeka.", ServiceTask::toString,
                 task -> "Czeka " + Ui.minutes(task.getWaitingTime()) + " - "
                         + simulation.getScheduler().getWaitingCause(task));
@@ -73,7 +73,7 @@ class OperatorPanel extends RolePanel {
                 section("Mój pojazd", vehicleBox, takeButton),
                 section("Bieżące zadanie", taskInfo, progress, taskHint, startButton),
                 section("Usterka mojego pojazdu", faultBox, faultButton),
-                section("Usterki do naprawy", repairs),
+                section("Zepsute pojazdy", repairs),
                 section("Kolejne zadania dla tego typu pojazdu", upcoming));
         VBox statistics = new VBox(
                 section("Średni czas zadania", Ui.secondary("W nawiasie norma czasowa"), durations),
@@ -157,7 +157,7 @@ class OperatorPanel extends RolePanel {
             taskHint.setText("Po przejęciu pojazdu to Ty rozpoczynasz jego zadania.");
         } else if (task == null) {
             taskInfo.setText(vehicle.getStatus() + (vehicle.isBroken() ? ": " + vehicle.getFault() : ""));
-            taskHint.setText(vehicle.isBroken() ? "Zadanie wróciło do kolejki. Wyślij ekipę w części „Usterki do naprawy”."
+            taskHint.setText(vehicle.isBroken() ? "Zadanie wróciło do kolejki. Ekipę techniczną wysyła koordynator."
                     : "Zadanie przydzieli koordynator lub automat.");
         } else {
             DelayCause halt = simulation.getHaltCause(task);

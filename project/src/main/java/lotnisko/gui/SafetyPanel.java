@@ -41,7 +41,7 @@ class SafetyPanel extends RolePanel {
 
     SafetyPanel(Simulation simulation, User user, MapView mapView) {
         super(simulation, user, mapView);
-        repairs = new RepairSection(simulation, mapView, fault -> fault instanceof Incident,
+        repairs = new RepairSection(simulation, mapView, false, fault -> fault instanceof Incident,
                 fault -> targetBox.setValue(((Incident) fault).getRoad()));
         restrictedList = Ui.list(110, "Nic nie jest zablokowane.", Restrictable::getName,
                 item -> item.getReason() + ", od " + Ui.minutes(simulation.getTime() - item.getRestrictedSince()));
@@ -135,7 +135,7 @@ class SafetyPanel extends RolePanel {
             controlInfo.setText("Wybierz blokadę, którą chcesz skontrolować.");
         } else if (hazard != null) {
             controlInfo.setText(simulation.getRepairService().getCrew(hazard) == null
-                    ? "▲ Najpierw wyślij ekipę, żeby usunęła zagrożenie." : "▲ Ekipa zajmuje się zagrożeniem.");
+                    ? "▲ Zagrożenie czeka na ekipę od koordynatora." : "▲ Ekipa zajmuje się zagrożeniem.");
         } else {
             controlInfo.setText(checked ? "✓ Kontrola zakończona." : "Potwierdź wszystkie punkty kontroli.");
         }
