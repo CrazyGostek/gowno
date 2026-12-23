@@ -113,7 +113,7 @@ public class RepairService {
 
     void update(double minutes) {
         for (ServiceCar crew : crews) {
-            double distance = crew.getSpeed() * minutes;
+            double distance = crew.getSpeed(simulation.getEnvironment().getWeather()) * minutes;
             switch (crew.getStatus()) {
                 case IDLE -> simulation.getScheduler().sendHome(crew);
                 case DRIVING -> {

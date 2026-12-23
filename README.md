@@ -21,7 +21,7 @@ Najpierw powstał prototyp całości (gałąź `gowno`). Na gałęzi `etapy` pro
 | 3. Logowanie i koordynator | konta, panel koordynatora płyty, statystyki opóźnień | `LoginService`, `CoordinatorPanel`, `Statistics` | gotowe |
 | 4. Technik i usterki | panel operatora, zgłaszanie usterek, wysyłanie ekip technicznych | `OperatorPanel`, `RepairService`, `ServiceCar` | gotowe |
 | 5. Służby bezpieczeństwa | zagrożenia na drogach, blokady i wznowienie po kontroli | `SafetyPanel`, `Incident`, `Restrictable` | gotowe |
-| 6. Pogoda i ruch | panel symulatora, pogoda, odladzanie, tempo symulacji | `EnvironmentPanel`, `Weather`, `EnvironmentSimulator` | w planie |
+| 6. Pogoda i ruch | panel symulatora, pogoda, odladzanie, tempo symulacji | `EnvironmentPanel`, `Weather`, `EnvironmentSimulator` | gotowe |
 
 ## Konta demonstracyjne
 

@@ -3,6 +3,7 @@ package lotnisko.simulation;
 import lotnisko.model.Aircraft;
 import lotnisko.model.ServiceTask;
 import lotnisko.model.TaskType;
+import lotnisko.model.Weather;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -37,6 +38,7 @@ public class Statistics {
     private final Map<TaskType, Average> waiting = new EnumMap<>(TaskType.class);
     private final Map<TaskType, Average> durations = new EnumMap<>(TaskType.class);
     private final Map<DelayCause, Double> lostTime = new EnumMap<>(DelayCause.class);
+    private final Map<Weather, Double> weatherTime = new EnumMap<>(Weather.class);
     private final Map<String, Integer> restrictionReasons = new LinkedHashMap<>();
     private int arrivals;
     private int dispatches;
@@ -57,6 +59,10 @@ public class Statistics {
 
     void addLostTime(DelayCause cause, double minutes) {
         lostTime.merge(cause, minutes, Double::sum);
+    }
+
+    void addWeatherTime(Weather weather, double minutes) {
+        weatherTime.merge(weather, minutes, Double::sum);
     }
 
     void recordRestriction(String reason) {
@@ -113,6 +119,10 @@ public class Statistics {
 
     public double getLostTime(DelayCause cause) {
         return lostTime.getOrDefault(cause, 0.0);
+    }
+
+    public double getWeatherTime(Weather weather) {
+        return weatherTime.getOrDefault(weather, 0.0);
     }
 
     public List<FlightRecord> getFlights() {

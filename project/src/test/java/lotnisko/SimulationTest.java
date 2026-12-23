@@ -21,6 +21,7 @@ public class SimulationTest {
     @Before
     public void setUp() {
         simulation = new Simulation(new Random(7));
+        simulation.getEnvironment().setAutoWeather(false);
         simulation.getEnvironment().setAutoTraffic(false);
         simulation.getEnvironment().setRandomIncidents(false);
         simulation.populate();
@@ -202,6 +203,22 @@ public class SimulationTest {
     }
 
     @Test
+    public void stormStopsWorkAndIceAddsDeicing() {
+        ServicePlan plan = simulation.getAircraft().get(0).getPlan();
+        ServiceTask task = plan.find(TaskType.UNLOADING);
+        runUntil(() -> task.getProgress() > 0.1, 40);
+        simulation.getEnvironment().setWeather(Weather.STORM);
+        double progress = task.getProgress();
+        simulation.step(5);
+        assertEquals(progress, task.getProgress(), 0);
+
+        simulation.getEnvironment().setWeather(Weather.ICE);
+        assertNotNull(plan.find(TaskType.DEICING));
+        simulation.getEnvironment().setWeather(Weather.CLEAR);
+        assertNull(plan.find(TaskType.DEICING));
+    }
+
+    @Test
     public void operatorMustStartTask() {
         Vehicle bus = simulation.getVehicles().stream()
                 .filter(v -> v.canPerform(TaskType.DEBOARDING)).findFirst().orElseThrow();
@@ -317,7 +334,7 @@ public class SimulationTest {
         runUntil(pushback::isDone, 30);
     }
 
-    /** Doba z losowymi usterkami i blokadami: nic nie może się zakleszczyć. */
+    /** Doba z losową pogodą, usterkami i blokadami: nic nie może się zakleszczyć. */
     @Test
     public void longRandomRunKeepsMoving() {
         for (int seed = 0; seed < 5; seed++) {

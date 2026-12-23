@@ -5,14 +5,13 @@ import lotnisko.model.AircraftStatus;
 import lotnisko.model.Road;
 import lotnisko.model.Vehicle;
 import lotnisko.model.VehicleStatus;
+import lotnisko.model.Weather;
 
 import java.util.List;
 import java.util.Random;
 
-/** Symulator ruchu: przyloty i losowe incydenty. */
+/** Symulator pogody i ruchu: zmiany pogody, przyloty i losowe incydenty. */
 public class EnvironmentSimulator {
-    /** Średni odstęp między przylotami w minutach. */
-    private static final double ARRIVAL_INTERVAL = 12;
     private static final int MAX_WAITING_AIRCRAFT = 4;
     private static final double FAULT_CHANCE = 0.0025;
     private static final double INCIDENT_CHANCE = 0.012;
@@ -26,7 +25,12 @@ public class EnvironmentSimulator {
     private final Simulation simulation;
     private final Random random;
 
+    private Weather weather = Weather.CLEAR;
+    private Weather nextWeather = Weather.RAIN;
+    private double weatherLeft = 40;
     private double nextArrival = 5;
+    private double arrivalInterval = 12;
+    private boolean autoWeather = true;
     private boolean autoTraffic = true;
     private boolean randomIncidents = true;
 
@@ -36,15 +40,39 @@ public class EnvironmentSimulator {
     }
 
     void update(double minutes) {
+        simulation.getStatistics().addWeatherTime(weather, minutes);
+        if (autoWeather) {
+            weatherLeft -= minutes;
+            if (weatherLeft <= 0) {
+                setWeather(nextWeather);
+            }
+        }
         if (autoTraffic) {
             nextArrival -= minutes;
             if (nextArrival <= 0) {
-                nextArrival = ARRIVAL_INTERVAL * (0.6 + 0.8 * random.nextDouble());
+                nextArrival = arrivalInterval * (0.6 + 0.8 * random.nextDouble());
                 addArrival();
             }
         }
         if (randomIncidents) {
             createIncidents(minutes);
+        }
+    }
+
+    /** Zmienia pogodę teraz i losuje prognozę na później. */
+    public void setWeather(Weather newWeather) {
+        Weather old = weather;
+        weather = newWeather;
+        if (newWeather == Weather.CLEAR) {
+            weatherLeft = 35 + random.nextInt(30);
+            Weather[] bad = {Weather.RAIN, Weather.STORM, Weather.ICE};
+            nextWeather = bad[random.nextInt(bad.length)];
+        } else {
+            weatherLeft = 15 + random.nextInt(12);
+            nextWeather = Weather.CLEAR;
+        }
+        if (old != newWeather) {
+            simulation.onWeatherChanged(old, newWeather);
         }
     }
 
@@ -80,8 +108,53 @@ public class EnvironmentSimulator {
         return FAULTS;
     }
 
+    public static List<String> getHazardTypes() {
+        return HAZARDS;
+    }
+
+    public Weather getWeather() {
+        return weather;
+    }
+
+    public Weather getNextWeather() {
+        return nextWeather;
+    }
+
+    public double getWeatherLeft() {
+        return weatherLeft;
+    }
+
+    public double getNextArrival() {
+        return nextArrival;
+    }
+
+    public double getArrivalInterval() {
+        return arrivalInterval;
+    }
+
+    public void setArrivalInterval(double arrivalInterval) {
+        this.arrivalInterval = arrivalInterval;
+        nextArrival = Math.min(nextArrival, arrivalInterval);
+    }
+
+    public boolean isAutoWeather() {
+        return autoWeather;
+    }
+
+    public void setAutoWeather(boolean autoWeather) {
+        this.autoWeather = autoWeather;
+    }
+
+    public boolean isAutoTraffic() {
+        return autoTraffic;
+    }
+
     public void setAutoTraffic(boolean autoTraffic) {
         this.autoTraffic = autoTraffic;
+    }
+
+    public boolean isRandomIncidents() {
+        return randomIncidents;
     }
 
     public void setRandomIncidents(boolean randomIncidents) {

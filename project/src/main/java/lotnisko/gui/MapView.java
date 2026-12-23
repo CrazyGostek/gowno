@@ -40,6 +40,7 @@ class MapView extends Pane {
             FuelTruck.class, Color.web("#e76624"),
             PassengerBus.class, Color.web("#00a888"),
             CateringTruck.class, Color.web("#d28e05"),
+            DeicingTruck.class, Color.web("#e24d8b"),
             PushbackTug.class, Color.web("#9887ef"),
             ServiceCar.class, Color.web("#c9d1d9"));
 
@@ -67,6 +68,7 @@ class MapView extends Pane {
     private double offsetX;
     private double offsetY;
     private Point mouse;
+    private double animation;
 
     MapView(Simulation simulation) {
         this.simulation = simulation;
@@ -163,6 +165,7 @@ class MapView extends Pane {
     // --- rysowanie ---
 
     void draw(double seconds) {
+        animation += seconds;
         GraphicsContext g = canvas.getGraphicsContext2D();
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.setFill(GROUND);
@@ -186,6 +189,7 @@ class MapView extends Pane {
             drawVehicle(g, vehicle, seconds);
         }
         shown.keySet().removeIf(item -> item instanceof Aircraft && !simulation.getAircraft().contains(item));
+        drawWeather(g);
         drawLegend(g);
         drawHoverInfo(g);
     }
@@ -269,7 +273,8 @@ class MapView extends Pane {
     }
 
     private void drawRoads(GraphicsContext g) {
-        g.setStroke(ROAD);
+        boolean icy = simulation.getEnvironment().getWeather() == Weather.ICE;
+        g.setStroke(icy ? Color.web("#6d8496") : ROAD);
         g.setLineWidth(15);
         for (Road road : map.getRoads()) {
             line(g, road);
@@ -470,12 +475,42 @@ class MapView extends Pane {
         return COLORS.get(vehicle.getClass());
     }
 
+    private void drawWeather(GraphicsContext g) {
+        Weather weather = simulation.getEnvironment().getWeather();
+        if (weather == Weather.CLEAR) {
+            return;
+        }
+        double w = AirportMap.WIDTH;
+        double h = AirportMap.HEIGHT;
+        if (weather == Weather.ICE) {
+            g.setFill(Color.web("#bfe3ff", 0.10));
+            g.fillRect(0, 0, w, h);
+            g.setFill(Color.web("#e8f5ff", 0.55));
+            for (int i = 0; i < 90; i++) {
+                double x = (i * 137.5 + 12 * Math.sin(animation + i)) % w;
+                double y = (i * 71.3 + animation * (22 + i % 14)) % h;
+                g.fillOval(x, y, 3, 3);
+            }
+            return;
+        }
+        boolean storm = weather == Weather.STORM;
+        g.setFill(Color.web("#0a1020", storm ? 0.24 : 0.12));
+        g.fillRect(0, 0, w, h);
+        g.setStroke(Color.web("#9dc8f7", 0.35));
+        g.setLineWidth(1);
+        for (int i = 0; i < (storm ? 220 : 110); i++) {
+            double x = (i * 97.3 + animation * 60) % w;
+            double y = (i * 53.7 + animation * (420 + i % 90)) % h;
+            g.strokeLine(x, y, x + 3, y + 13);
+        }
+    }
+
     private void drawLegend(GraphicsContext g) {
-        String[] names = {"B - bagaż", "C - cysterna", "A - autobus", "K - catering", "W - wypychacz",
+        String[] names = {"B - bagaż", "C - cysterna", "A - autobus", "K - catering", "D - odladzarka", "W - wypychacz",
                 "T - ekipa techniczna"};
         List<Class<? extends Vehicle>> types = List.of(BaggageCart.class, FuelTruck.class, PassengerBus.class,
-                CateringTruck.class, PushbackTug.class, ServiceCar.class);
-        double x = 150;
+                CateringTruck.class, DeicingTruck.class, PushbackTug.class, ServiceCar.class);
+        double x = 75;
         for (int i = 0; i < names.length; i++) {
             g.setFill(COLORS.get(types.get(i)));
             g.fillRoundRect(x, 670, 20, 11, 5, 5);

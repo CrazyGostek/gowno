@@ -2,6 +2,8 @@ package lotnisko.gui;
 
 import lotnisko.auth.User;
 import lotnisko.model.AircraftStatus;
+import lotnisko.model.Weather;
+import lotnisko.simulation.EnvironmentSimulator;
 import lotnisko.simulation.EventLevel;
 import lotnisko.simulation.Simulation;
 import lotnisko.simulation.SimulationEvent;
@@ -37,6 +39,8 @@ class DashboardWindow implements SimulationListener {
     private Label userName;
     @FXML
     private Label clock;
+    @FXML
+    private Label weather;
     @FXML
     private Label traffic;
     @FXML
@@ -80,6 +84,7 @@ class DashboardWindow implements SimulationListener {
             case COORDINATOR -> new CoordinatorPanel(simulation, user, mapView);
             case OPERATOR -> new OperatorPanel(simulation, user, mapView);
             case SAFETY -> new SafetyPanel(simulation, user, mapView);
+            case ENVIRONMENT -> new EnvironmentPanel(simulation, user, mapView);
         };
     }
 
@@ -119,18 +124,26 @@ class DashboardWindow implements SimulationListener {
     }
 
     void refresh() {
-        clock.setText(Simulation.formatTime(simulation.getTime()));
+        EnvironmentSimulator environment = simulation.getEnvironment();
+        clock.setText(Simulation.formatTime(simulation.getTime()) + (simulation.isPaused() ? "  pauza" : ""));
+        String forecast = environment.isAutoWeather()
+                ? "  (za " + Ui.minutes(environment.getWeatherLeft()) + ": " + environment.getNextWeather() + ")" : "";
+        weather.setText("Pogoda: " + environment.getWeather() + forecast);
         long parked = simulation.countAircraft(AircraftStatus.AT_STAND);
         traffic.setText("Na stanowiskach: " + parked + "/" + simulation.getMap().getStands().size()
                 + "   W powietrzu: " + simulation.countAircraft(AircraftStatus.WAITING_TO_LAND));
-        refreshAlarm();
+        refreshAlarm(environment.getWeather());
         panel.refresh();
     }
 
-    private void refreshAlarm() {
+    private void refreshAlarm(Weather current) {
         String text = "";
         if (simulation.getMap().getApron().isRestricted()) {
             text = "✕ Cała płyta wstrzymana: " + simulation.getMap().getApron().getReason();
+        } else if (current == Weather.STORM) {
+            text = "✕ Alarm pogodowy: burza. Prace przy samolotach są wstrzymane do ustania wyładowań.";
+        } else if (current == Weather.ICE) {
+            text = "▲ Alarm pogodowy: gołoledź. Pojazdy jeżdżą wolniej, do planów dodano odladzanie.";
         }
         long waiting = simulation.getRepairService().countUnattended();
         if (waiting > 0) {

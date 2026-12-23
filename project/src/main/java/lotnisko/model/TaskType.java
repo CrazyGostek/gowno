@@ -10,8 +10,9 @@ public enum TaskType {
     REFUELING("Tankowanie", 9, DEBOARDING),
     LOADING("Załadunek bagażu", 7, UNLOADING),
     BOARDING("Wsiadanie pasażerów", 8, DEBOARDING, CATERING, REFUELING),
+    DEICING("Odladzanie", 5, BOARDING, LOADING),
     PUSHBACK("Wypychanie samolotu", 4,
-            DEBOARDING, UNLOADING, CATERING, REFUELING, LOADING, BOARDING);
+            DEBOARDING, UNLOADING, CATERING, REFUELING, LOADING, BOARDING, DEICING);
 
     private final String label;
     private final double duration;

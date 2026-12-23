@@ -36,6 +36,8 @@ public class Simulation {
     private final EnvironmentSimulator environment;
 
     private double time = 6 * 60;
+    private double speed = 1;
+    private boolean paused;
     private boolean autoPlanning = true;
     private boolean autoDispatch = true;
 
@@ -58,6 +60,7 @@ public class Simulation {
         }
         for (int i = 0; i < 2; i++) {
             vehicles.add(new PushbackTug(i + 1, depot, new Point(150 + 30 * i, 590)));
+            vehicles.add(new DeicingTruck(i + 1, depot, new Point(60 + 30 * i, 626)));
             vehicles.add(new FuelTruck(i + 1, fuel, new Point(1050 + 40 * i, 595)));
             vehicles.add(new CateringTruck(i + 1, bay, new Point(645 + 30 * i, 532)));
         }
@@ -82,9 +85,11 @@ public class Simulation {
 
     // --- upływ czasu ---
 
-    /** Wywoływane przy każdej klatce obrazu. */
+    /** Upływ czasu rzeczywistego przeliczony na minuty symulacji. */
     public void tick(double minutes) {
-        step(minutes);
+        if (!paused) {
+            step(minutes * speed);
+        }
     }
 
     public void step(double minutes) {
@@ -206,11 +211,12 @@ public class Simulation {
     }
 
     private void updateVehicles(double dt) {
+        Weather weather = environment.getWeather();
         for (Vehicle vehicle : vehicles) {
             switch (vehicle.getStatus()) {
                 case IDLE -> scheduler.sendHome(vehicle);
                 case DRIVING -> {
-                    if (vehicle.move(vehicle.getSpeed() * dt)) {
+                    if (vehicle.move(vehicle.getSpeed(weather) * dt)) {
                         if (vehicle.getOperator() == null) {
                             beginWork(vehicle);
                         } else {
@@ -219,7 +225,7 @@ public class Simulation {
                     }
                 }
                 case RETURNING -> {
-                    if (vehicle.move(vehicle.getSpeed() * dt)) {
+                    if (vehicle.move(vehicle.getSpeed(weather) * dt)) {
                         vehicle.park();
                     }
                 }
@@ -270,6 +276,9 @@ public class Simulation {
         Aircraft plane = task.getAircraft();
         if (map.getApron().isRestricted() || plane.isRestricted() || plane.getStand().isRestricted()) {
             return DelayCause.SAFETY;
+        }
+        if (environment.getWeather().stopsRampWork()) {
+            return DelayCause.WEATHER;
         }
         if (task.getType() == TaskType.PUSHBACK && !AirportMap.isBeforeCrossing(plane.getPosition())
                 && !map.isCrossingOpen(plane.getStand())) {
@@ -326,12 +335,15 @@ public class Simulation {
         }
         Set<TaskType> selected = EnumSet.of(TaskType.PUSHBACK);
         selected.addAll(types);
+        if (environment.getWeather().requiresDeicing()) {
+            selected.add(TaskType.DEICING);
+        }
         plane.setPlan(new ServicePlan(plane, selected));
         log(EventLevel.INFO, "Utworzono plan obsługi " + plane + ", zadań: " + selected.size());
     }
 
     private void createDefaultPlan(Aircraft plane) {
-        createPlan(plane, EnumSet.allOf(TaskType.class));
+        createPlan(plane, EnumSet.complementOf(EnumSet.of(TaskType.DEICING)));
     }
 
     public void raisePriority(Aircraft plane) {
@@ -424,7 +436,21 @@ public class Simulation {
         return true;
     }
 
-    // --- ruch lotniczy ---
+    // --- Symulator Pogody i Ruchu ---
+
+    void onWeatherChanged(Weather old, Weather current) {
+        log(current.isAlarm() ? EventLevel.ALARM : EventLevel.INFO, "Zmiana pogody: " + current);
+        for (Aircraft plane : aircraft) {
+            if (plane.isAtStand() && plane.getPlan() != null) {
+                if (current.requiresDeicing() && plane.getPlan().addDeicing()) {
+                    log(EventLevel.INFO, "Dodano odladzanie: " + plane);
+                } else if (old.requiresDeicing()) {
+                    plane.getPlan().removeDeicing();
+                }
+            }
+        }
+        scheduler.replan("pogoda");
+    }
 
     void addAircraft(Aircraft plane) {
         aircraft.add(plane);
@@ -509,6 +535,22 @@ public class Simulation {
 
     public double getTime() {
         return time;
+    }
+
+    public double getSpeed() {
+        return speed;
+    }
+
+    public void setSpeed(double speed) {
+        this.speed = speed;
+    }
+
+    public boolean isPaused() {
+        return paused;
+    }
+
+    public void setPaused(boolean paused) {
+        this.paused = paused;
     }
 
     public boolean isAutoPlanning() {

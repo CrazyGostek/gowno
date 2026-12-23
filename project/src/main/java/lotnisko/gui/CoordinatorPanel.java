@@ -216,7 +216,7 @@ class CoordinatorPanel extends RolePanel {
         } else {
             try {
                 Route route = simulation.getScheduler().checkDispatch(task, vehicle);
-                double time = route.length() / vehicle.getSpeed();
+                double time = route.length() / vehicle.getSpeed(simulation.getEnvironment().getWeather());
                 routeInfo.setText("✓ Trasa przejezdna, dojazd około " + Ui.minutes(Math.max(1, time)) + ".");
                 mapView.setPreviewRoute(route.nodes());
                 dispatchButton.setDisable(false);

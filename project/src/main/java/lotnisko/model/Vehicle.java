@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * Pojazd obsługi. Klasy pochodne określają, jakie zadania pojazd wykonuje,
- * gdzie staje przy samolocie i jak szybko jeździ.
+ * gdzie staje przy samolocie i jak znosi pogodę.
  */
 public abstract class Vehicle implements Repairable {
     private static final double BASE_SPEED = 120;
@@ -48,8 +48,8 @@ public abstract class Vehicle implements Repairable {
     protected abstract Point getWorkOffset();
 
     /** Prędkość w jednostkach mapy na minutę. */
-    public double getSpeed() {
-        return BASE_SPEED;
+    public double getSpeed(Weather weather) {
+        return BASE_SPEED * weather.getSpeedFactor();
     }
 
     public Point getWorkPosition(Aircraft aircraft) {

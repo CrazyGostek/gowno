@@ -14,6 +14,7 @@
             <HBox styleClass="top-bar" spacing="18" alignment="CENTER_LEFT">
                 <Label fx:id="role" styleClass="role"/>
                 <Label fx:id="clock" styleClass="clock"/>
+                <Label fx:id="weather"/>
                 <Label fx:id="traffic"/>
                 <Region HBox.hgrow="ALWAYS"/>
                 <Label fx:id="userName" styleClass="secondary" wrapText="true" minHeight="-Infinity"/>

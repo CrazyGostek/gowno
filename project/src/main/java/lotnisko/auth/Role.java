@@ -4,7 +4,8 @@ package lotnisko.auth;
 public enum Role {
     COORDINATOR("Koordynator Płyty"),
     OPERATOR("Operator / Technik"),
-    SAFETY("Służby Bezpieczeństwa");
+    SAFETY("Służby Bezpieczeństwa"),
+    ENVIRONMENT("Symulator Pogody i Ruchu");
 
     private final String label;
 

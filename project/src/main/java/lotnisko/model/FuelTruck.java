@@ -24,7 +24,7 @@ public class FuelTruck extends Vehicle {
 
     /** Pojazd z paliwem jeździ wolniej od pozostałych. */
     @Override
-    public double getSpeed() {
-        return super.getSpeed() * 0.8;
+    public double getSpeed(Weather weather) {
+        return super.getSpeed(weather) * 0.8;
     }
 }

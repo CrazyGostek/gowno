@@ -27,6 +27,25 @@ public class ServicePlan {
         tasks.sort(Comparator.comparing(ServiceTask::getType));
     }
 
+    /** Dokłada odladzanie; zwraca false, gdy już jest w planie albo jest za późno. */
+    public boolean addDeicing() {
+        if (find(TaskType.DEICING) != null || find(TaskType.PUSHBACK).getStatus() != TaskStatus.WAITING) {
+            return false;
+        }
+        tasks.add(new ServiceTask(TaskType.DEICING, aircraft));
+        sort();
+        return true;
+    }
+
+    /** Usuwa odladzanie, jeśli nie wysłano jeszcze pojazdu i nie zaczęto pracy. */
+    public boolean removeDeicing() {
+        ServiceTask task = find(TaskType.DEICING);
+        if (task == null || task.getStatus() != TaskStatus.WAITING || task.getProgress() > 0) {
+            return false;
+        }
+        return tasks.remove(task);
+    }
+
     public ServiceTask find(TaskType type) {
         for (ServiceTask task : tasks) {
             if (task.getType() == type) {

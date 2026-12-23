@@ -73,7 +73,7 @@
                                 </CheckBox>
                             </VBox>
                             <Label styleClass="secondary" wrapText="true" minHeight="-Infinity"
-                                   text="Wypychanie jest dodawane zawsze. Kolejność i zależności program wyznaczy sam."/>
+                                   text="Wypychanie jest dodawane zawsze, a odladzanie przy gołoledzi. Kolejność i zależności program wyznaczy sam."/>
                             <Button styleClass="primary" text="Utwórz plan obsługi" onAction="#createPlan"/>
                         </VBox>
                         <Label fx:id="planTasks"/>
