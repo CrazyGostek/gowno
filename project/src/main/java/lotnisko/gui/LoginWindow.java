@@ -3,6 +3,7 @@ package lotnisko.gui;
 import lotnisko.auth.LoginException;
 import lotnisko.auth.LoginService;
 import lotnisko.auth.User;
+import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -17,29 +18,20 @@ class LoginWindow {
     private final AirportApp app;
     private final LoginService loginService;
     private final Stage stage = new Stage();
-    private final TextField loginField = new TextField();
-    private final PasswordField passwordField = new PasswordField();
-    private final Label error = new Label();
+    @FXML
+    private TextField loginField;
+    @FXML
+    private PasswordField passwordField;
+    @FXML
+    private Label error;
+    @FXML
+    private VBox accounts;
 
     LoginWindow(AirportApp app, LoginService loginService) {
         this.app = app;
         this.loginService = loginService;
 
-        Label title = new Label("Operacje płytowe");
-        title.getStyleClass().add("login-title");
-        Label subtitle = Ui.secondary("Zaloguj się, aby otworzyć widok swojej roli.");
-
-        loginField.setPromptText("Login");
-        passwordField.setPromptText("Hasło");
-        Button loginButton = new Button("Zaloguj");
-        loginButton.getStyleClass().add("primary");
-        loginButton.setDefaultButton(true);
-        loginButton.setMaxWidth(Double.MAX_VALUE);
-        loginButton.setOnAction(e -> login());
-        error.getStyleClass().add("error");
-        error.setWrapText(true);
-
-        VBox accounts = new VBox(6);
+        VBox root = Ui.load("login.fxml", this);
         for (User user : loginService.getUsers()) {
             Button account = new Button(user.login() + "  -  " + user.role());
             account.getStyleClass().add("account");
@@ -53,9 +45,6 @@ class LoginWindow {
             accounts.getChildren().add(account);
         }
 
-        VBox root = new VBox(12, title, subtitle, loginField, passwordField, loginButton, error,
-                Ui.secondary("Konta demonstracyjne (kliknij, aby wypełnić pola):"), accounts);
-        root.getStyleClass().add("login");
         Scene scene = new Scene(root, 420, 560);
         Ui.applyStyle(scene);
         stage.setTitle("Lotnisko - logowanie");
@@ -63,6 +52,7 @@ class LoginWindow {
         stage.setResizable(false);
     }
 
+    @FXML
     private void login() {
         try {
             User user = loginService.login(loginField.getText(), passwordField.getText());

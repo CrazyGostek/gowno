@@ -6,74 +6,80 @@ import lotnisko.simulation.DelayCause;
 import lotnisko.simulation.DispatchException;
 import lotnisko.simulation.Simulation;
 import lotnisko.simulation.Statistics;
+import javafx.fxml.FXML;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /** Koordynator Płyty: plany obsługi, wysyłanie pojazdów, przeplanowanie i analiza opóźnień. */
 class CoordinatorPanel extends RolePanel {
-    private final StatTile punctuality = new StatTile("Punktualność");
-    private final StatTile delay = new StatTile("Średnie opóźnienie");
-    private final StatTile queueSize = new StatTile("Zadania w kolejce");
-    private final StatTile vehiclesFree = new StatTile("Wolne pojazdy");
-
-    private final ListView<Aircraft> aircraftList;
-    private final Label planTitle = Ui.secondary("");
-    private final VBox newPlan = new VBox(6);
-    private final Map<TaskType, CheckBox> taskChoices = new EnumMap<>(TaskType.class);
-    private final Label planTasks = new Label();
-    private final Button priorityButton = Ui.button("Podnieś priorytet", this::raisePriority);
-
-    private final ListView<ServiceTask> queueList;
-    private final ComboBox<Vehicle> vehicleBox = new ComboBox<>();
-    private final Label routeInfo = Ui.secondary("");
-    private final Button dispatchButton = Ui.primary("Wyślij pojazd", this::dispatch);
-
-    private final RepairSection repairs;
-
-    private final BarList bottlenecks = new BarList("Dane pojawią się po pierwszych zadaniach.");
-    private final BarList causes = new BarList("Na razie nic nie czeka.");
-    private final BarList flights = new BarList("Dane pojawią się po pierwszym odlocie.");
-    private final Label counters = Ui.secondary("");
+    @FXML
+    private StatTile punctuality;
+    @FXML
+    private StatTile delay;
+    @FXML
+    private StatTile queueSize;
+    @FXML
+    private StatTile vehiclesFree;
+    @FXML
+    private CheckBox autoPlanning;
+    @FXML
+    private CheckBox autoDispatch;
+    @FXML
+    private RepairSection repairs;
+    @FXML
+    private ListView<Aircraft> aircraftList;
+    @FXML
+    private Label planTitle;
+    @FXML
+    private VBox newPlan;
+    @FXML
+    private VBox taskChoices;
+    @FXML
+    private Label planTasks;
+    @FXML
+    private Button priorityButton;
+    @FXML
+    private ListView<ServiceTask> queueList;
+    @FXML
+    private ComboBox<Vehicle> vehicleBox;
+    @FXML
+    private Label routeInfo;
+    @FXML
+    private Button dispatchButton;
+    @FXML
+    private BarList bottlenecks;
+    @FXML
+    private BarList causes;
+    @FXML
+    private BarList flights;
+    @FXML
+    private Label counters;
 
     CoordinatorPanel(Simulation simulation, User user, MapView mapView) {
         super(simulation, user, mapView);
-        repairs = new RepairSection(simulation, mapView, true, fault -> true, fault -> { });
-        aircraftList = Ui.list(150, "Brak samolotów na stanowiskach.", this::aircraftTitle, this::aircraftDetail);
-        queueList = Ui.list(130, "Kolejka jest pusta.", ServiceTask::toString, this::queueDetail);
+        Ui.load("coordinator_panel.fxml", this);
+        autoPlanning.setSelected(simulation.isAutoPlanning());
+        autoDispatch.setSelected(simulation.isAutoDispatch());
+        repairs.connect(simulation, mapView, true, fault -> true, fault -> { });
+        Ui.setCells(aircraftList, this::aircraftTitle, this::aircraftDetail);
+        Ui.setCells(queueList, ServiceTask::toString, this::queueDetail);
         aircraftList.getSelectionModel().selectedItemProperty().addListener((o, old, plane) -> {
             mapView.setSelected(plane);
             refreshPlan();
         });
         queueList.getSelectionModel().selectedItemProperty().addListener((o, old, task) -> refreshDispatch());
         vehicleBox.valueProperty().addListener((o, old, vehicle) -> refreshDispatch());
-        vehicleBox.setPromptText("Wybierz pojazd");
-        vehicleBox.setMaxWidth(Double.MAX_VALUE);
-
-        for (TaskType type : TaskType.values()) {
-            if (type != TaskType.PUSHBACK && type != TaskType.DEICING) {
-                CheckBox choice = new CheckBox(type.toString());
-                choice.setSelected(true);
-                taskChoices.put(type, choice);
-                newPlan.getChildren().add(choice);
-            }
-        }
-        newPlan.getChildren().addAll(
-                Ui.secondary("Wypychanie jest dodawane zawsze, a odladzanie przy gołoledzi. "
-                        + "Kolejność i zależności program wyznaczy sam."),
-                Ui.primary("Utwórz plan obsługi", this::createPlan));
 
         mapView.setShowAllRoutes(true);
         mapView.setSelection(Set.of(Aircraft.class, Vehicle.class), item -> {
@@ -81,23 +87,21 @@ class CoordinatorPanel extends RolePanel {
                 aircraftList.getSelectionModel().select(plane);
             }
         });
+    }
 
-        VBox automation = section("Tryb pracy",
-                Ui.checkBox("Twórz plany automatycznie", simulation.isAutoPlanning(), simulation::setAutoPlanning),
-                Ui.checkBox("Wysyłaj pojazdy automatycznie", simulation.isAutoDispatch(), simulation::setAutoDispatch));
-        VBox actions = new VBox(automation,
-                section("Usterki do naprawy", repairs),
-                section("Samoloty na stanowiskach", aircraftList, planTitle, newPlan, planTasks, priorityButton),
-                section("Kolejka zadań", queueList, vehicleBox, routeInfo,
-                        new HBox(8, dispatchButton, Ui.button("Przeplanuj kolejkę",
-                                () -> simulation.getScheduler().replan("decyzja koordynatora")))));
-        VBox statistics = new VBox(
-                section("Wąskie gardła", Ui.secondary("Średni czas od gotowości zadania do jego rozpoczęcia"),
-                        bottlenecks),
-                section("Przyczyny oczekiwania", Ui.secondary("Suma minut oczekiwania wszystkich zadań"), causes),
-                section("Opóźnienia ostatnich odlotów", flights),
-                section("Podsumowanie zmiany", counters));
-        build(new StatTile[]{punctuality, delay, queueSize, vehiclesFree}, actions, statistics);
+    @FXML
+    private void changeAutoPlanning() {
+        simulation.setAutoPlanning(autoPlanning.isSelected());
+    }
+
+    @FXML
+    private void changeAutoDispatch() {
+        simulation.setAutoDispatch(autoDispatch.isSelected());
+    }
+
+    @FXML
+    private void replan() {
+        simulation.getScheduler().replan("decyzja koordynatora");
     }
 
     private String aircraftTitle(Aircraft plane) {
@@ -120,21 +124,23 @@ class CoordinatorPanel extends RolePanel {
         return "Czeka " + Ui.minutes(task.getWaitingTime()) + " - " + simulation.getScheduler().getWaitingCause(task);
     }
 
+    @FXML
     private void createPlan() {
         Aircraft plane = aircraftList.getSelectionModel().getSelectedItem();
         if (plane == null || plane.getPlan() != null || !plane.isAtStand()) {
             return;
         }
         List<TaskType> types = new ArrayList<>();
-        taskChoices.forEach((type, box) -> {
-            if (box.isSelected()) {
-                types.add(type);
+        for (Node choice : taskChoices.getChildren()) {
+            if (((CheckBox) choice).isSelected()) {
+                types.add((TaskType) choice.getUserData());
             }
-        });
+        }
         simulation.createPlan(plane, types);
         refresh();
     }
 
+    @FXML
     private void raisePriority() {
         Aircraft plane = aircraftList.getSelectionModel().getSelectedItem();
         if (plane != null) {
@@ -143,6 +149,7 @@ class CoordinatorPanel extends RolePanel {
         }
     }
 
+    @FXML
     private void dispatch() {
         ServiceTask task = queueList.getSelectionModel().getSelectedItem();
         Vehicle vehicle = vehicleBox.getValue();
@@ -182,7 +189,7 @@ class CoordinatorPanel extends RolePanel {
         }
     }
 
-    private static void show(javafx.scene.Node node, boolean visible) {
+    private static void show(Node node, boolean visible) {
         node.setVisible(visible);
         node.setManaged(visible);
     }

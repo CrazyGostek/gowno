@@ -7,6 +7,7 @@ import lotnisko.model.VehicleStatus;
 import lotnisko.simulation.DispatchException;
 import lotnisko.simulation.RepairService;
 import lotnisko.simulation.Simulation;
+import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
@@ -16,22 +17,32 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /** Lista usterek; ekipę techniczną może z niej wysłać tylko koordynator, inne role widzą postęp. */
-class RepairSection extends VBox {
-    private final RepairService repairs;
-    private final Predicate<Repairable> filter;
-    private final ListView<Repairable> list;
-    private final Label info = Ui.secondary("");
-    private final Button sendButton = Ui.primary("Wyślij ekipę", this::send);
-    private final boolean canSend;
+public class RepairSection extends VBox {
+    @FXML
+    private ListView<Repairable> list;
+    @FXML
+    private Label info;
+    @FXML
+    private Button sendButton;
+
+    private RepairService repairs;
+    private Predicate<Repairable> filter;
+    private boolean canSend;
     private String error = "";
 
-    RepairSection(Simulation simulation, MapView mapView, boolean canSend, Predicate<Repairable> filter,
-                  Consumer<Repairable> onSelect) {
-        super(8);
+    public RepairSection() {
+        Ui.load("repair_section.fxml", this);
+    }
+
+    /** Podłącza symulację; bez tego lista jest pusta. */
+    void connect(Simulation simulation, MapView mapView, boolean canSend, Predicate<Repairable> filter,
+                 Consumer<Repairable> onSelect) {
         this.repairs = simulation.getRepairService();
         this.canSend = canSend;
         this.filter = filter;
-        list = Ui.list(110, "Nie ma usterek.", Repairable::getFaultName, this::detail);
+        sendButton.setVisible(canSend);
+        sendButton.setManaged(canSend);
+        Ui.setCells(list, Repairable::getFaultName, this::detail);
         list.getSelectionModel().selectedItemProperty().addListener((o, old, fault) -> {
             error = "";
             if (fault != null) {
@@ -40,10 +51,6 @@ class RepairSection extends VBox {
             }
             refresh();
         });
-        getChildren().addAll(list, info);
-        if (canSend) {
-            getChildren().add(sendButton);
-        }
     }
 
     private String detail(Repairable fault) {
@@ -56,6 +63,7 @@ class RepairSection extends VBox {
                 : "Jedzie " + crew.getCode();
     }
 
+    @FXML
     private void send() {
         Repairable fault = list.getSelectionModel().getSelectedItem();
         if (fault == null) {

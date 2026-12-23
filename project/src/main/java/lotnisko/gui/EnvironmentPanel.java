@@ -6,113 +6,133 @@ import lotnisko.simulation.DelayCause;
 import lotnisko.simulation.EnvironmentSimulator;
 import lotnisko.simulation.Simulation;
 import lotnisko.simulation.Statistics;
+import javafx.event.ActionEvent;
+import javafx.fxml.FXML;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
+import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.VBox;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /** Symulator Pogody i Ruchu: steruje warunkami, przylotami, incydentami i tempem symulacji. */
 class EnvironmentPanel extends RolePanel {
     private final EnvironmentSimulator environment;
 
-    private final StatTile weather = new StatTile("Pogoda");
-    private final StatTile weatherLoss = new StatTile("Postój przez pogodę");
-    private final StatTile arrivals = new StatTile("Przyloty");
-    private final StatTile occupancy = new StatTile("Zajęte stanowiska");
-
-    private final Map<Weather, ToggleButton> weatherButtons = new EnumMap<>(Weather.class);
-    private final Label forecast = Ui.secondary("");
-    private final Label trafficInfo = Ui.secondary("");
-    private final ComboBox<Road> roadBox = new ComboBox<>();
-    private final ComboBox<String> hazardBox = new ComboBox<>();
-    private final ToggleButton pause = new ToggleButton("Pauza");
-
-    private final BarList weatherTime = new BarList("Symulacja dopiero się zaczyna.");
-    private final BarList trafficState = new BarList("Brak samolotów.");
-    private final Label impact = Ui.secondary("");
+    @FXML
+    private StatTile weather;
+    @FXML
+    private StatTile weatherLoss;
+    @FXML
+    private StatTile arrivals;
+    @FXML
+    private StatTile occupancy;
+    @FXML
+    private ToggleGroup weatherGroup;
+    @FXML
+    private Label forecast;
+    @FXML
+    private CheckBox autoWeather;
+    @FXML
+    private Label trafficInfo;
+    @FXML
+    private Slider interval;
+    @FXML
+    private CheckBox autoTraffic;
+    @FXML
+    private CheckBox randomIncidents;
+    @FXML
+    private ComboBox<Road> roadBox;
+    @FXML
+    private ComboBox<String> hazardBox;
+    @FXML
+    private ToggleGroup speedGroup;
+    @FXML
+    private ToggleButton pause;
+    @FXML
+    private BarList weatherTime;
+    @FXML
+    private BarList trafficState;
+    @FXML
+    private Label impact;
 
     EnvironmentPanel(Simulation simulation, User user, MapView mapView) {
         super(simulation, user, mapView);
         environment = simulation.getEnvironment();
 
-        HBox weatherRow = new HBox(6);
-        ToggleGroup weatherGroup = new ToggleGroup();
-        for (Weather type : Weather.values()) {
-            ToggleButton button = new ToggleButton(type.toString());
-            button.setToggleGroup(weatherGroup);
-            button.setOnAction(e -> {
-                environment.setWeather(type);
-                refresh();
-            });
-            weatherButtons.put(type, button);
-            weatherRow.getChildren().add(button);
-        }
+        Ui.load("environment_panel.fxml", this);
 
-        Slider interval = new Slider(5, 30, environment.getArrivalInterval());
-        interval.setMajorTickUnit(5);
-        interval.setShowTickMarks(true);
-        interval.setShowTickLabels(true);
+        autoWeather.setSelected(environment.isAutoWeather());
+        autoTraffic.setSelected(environment.isAutoTraffic());
+        randomIncidents.setSelected(environment.isRandomIncidents());
+        select(speedGroup, simulation.getSpeed());
+        interval.setValue(environment.getArrivalInterval());
         interval.valueProperty().addListener((o, old, value) -> {
             environment.setArrivalInterval(value.doubleValue());
             refresh();
         });
-
         roadBox.getItems().setAll(simulation.getMap().getRoads());
-        roadBox.setPromptText("Kliknij drogę na mapie albo wybierz z listy");
-        roadBox.setMaxWidth(Double.MAX_VALUE);
         roadBox.valueProperty().addListener((o, old, road) -> mapView.setSelected(road));
         hazardBox.getItems().setAll(EnvironmentSimulator.getHazardTypes());
         hazardBox.getSelectionModel().selectFirst();
-        hazardBox.setMaxWidth(Double.MAX_VALUE);
         mapView.setSelection(Set.of(Road.class), item -> roadBox.setValue((Road) item));
-
-        HBox speedRow = new HBox(6);
-        ToggleGroup speedGroup = new ToggleGroup();
-        for (int speed : new int[]{1, 2, 4, 8}) {
-            ToggleButton button = new ToggleButton("x" + speed);
-            button.setToggleGroup(speedGroup);
-            button.setSelected(simulation.getSpeed() == speed);
-            button.setOnAction(e -> {
-                button.setSelected(true);
-                simulation.setSpeed(speed);
-            });
-            speedRow.getChildren().add(button);
-        }
-        pause.setOnAction(e -> simulation.setPaused(pause.isSelected()));
-        speedRow.getChildren().add(pause);
-
-        VBox actions = new VBox(
-                section("Pogoda", weatherRow, forecast,
-                        Ui.checkBox("Zmieniaj pogodę automatycznie", environment.isAutoWeather(),
-                                environment::setAutoWeather)),
-                section("Ruch lotniczy", trafficInfo, interval,
-                        Ui.checkBox("Generuj przyloty automatycznie", environment.isAutoTraffic(),
-                                environment::setAutoTraffic),
-                        Ui.button("Dodaj przylot teraz", () -> {
-                            environment.addArrival();
-                            refresh();
-                        })),
-                section("Incydenty", Ui.checkBox("Losowe usterki i zagrożenia", environment.isRandomIncidents(),
-                                environment::setRandomIncidents), roadBox, hazardBox,
-                        Ui.button("Wywołaj zagrożenie na drodze", this::createHazard)),
-                section("Tempo symulacji", speedRow));
-        VBox statistics = new VBox(
-                section("Czas trwania pogody", weatherTime),
-                section("Samoloty według stanu", trafficState),
-                section("Skutki dla obsługi", impact));
-        build(new StatTile[]{weather, weatherLoss, arrivals, occupancy}, actions, statistics);
         refresh();
     }
 
+    /** Zaznacza przycisk, który ma w pliku FXML przypisaną podaną wartość (userData). */
+    private static void select(ToggleGroup group, Object value) {
+        for (Toggle toggle : group.getToggles()) {
+            if (value.equals(toggle.getUserData())) {
+                toggle.setSelected(true);
+            }
+        }
+    }
+
+    @FXML
+    private void changeWeather(ActionEvent event) {
+        environment.setWeather((Weather) ((Toggle) event.getSource()).getUserData());
+        refresh();
+    }
+
+    @FXML
+    private void changeSpeed(ActionEvent event) {
+        Toggle button = (Toggle) event.getSource();
+        button.setSelected(true);
+        simulation.setSpeed((Double) button.getUserData());
+    }
+
+    @FXML
+    private void changePause() {
+        simulation.setPaused(pause.isSelected());
+    }
+
+    @FXML
+    private void changeAutoWeather() {
+        environment.setAutoWeather(autoWeather.isSelected());
+    }
+
+    @FXML
+    private void changeAutoTraffic() {
+        environment.setAutoTraffic(autoTraffic.isSelected());
+    }
+
+    @FXML
+    private void changeRandomIncidents() {
+        environment.setRandomIncidents(randomIncidents.isSelected());
+    }
+
+    @FXML
+    private void addArrival() {
+        environment.addArrival();
+        refresh();
+    }
+
+    @FXML
     private void createHazard() {
         if (roadBox.getValue() != null) {
             simulation.reportIncident(roadBox.getValue(), hazardBox.getValue());
@@ -123,7 +143,7 @@ class EnvironmentPanel extends RolePanel {
     void refresh() {
         Statistics stats = simulation.getStatistics();
         Weather current = environment.getWeather();
-        weatherButtons.get(current).setSelected(true);
+        select(weatherGroup, current);
         pause.setSelected(simulation.isPaused());
         weather.set(current.toString(), "prędkość pojazdów " + Ui.percent(current.getSpeedFactor()));
         weatherLoss.set(Ui.minutes(stats.getLostTime(DelayCause.WEATHER)), "suma z zadań");

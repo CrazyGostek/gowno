@@ -5,12 +5,12 @@ import lotnisko.model.*;
 import lotnisko.simulation.DelayCause;
 import lotnisko.simulation.Simulation;
 import lotnisko.simulation.Statistics;
+import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
-import javafx.scene.layout.VBox;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,32 +18,47 @@ import java.util.Set;
 
 /** Służby Bezpieczeństwa: blokady, wstrzymanie obsługi i wznowienie po kontroli. */
 class SafetyPanel extends RolePanel {
-    private final StatTile blocks = new StatTile("Blokady dróg i stanowisk");
-    private final StatTile holds = new StatTile("Wstrzymane obsługi");
-    private final StatTile open = new StatTile("Otwarte zgłoszenia");
-    private final StatTile lost = new StatTile("Postój przez blokady");
-
-    private final RepairSection repairs;
-    private final ComboBox<Restrictable> targetBox = new ComboBox<>();
-    private final ComboBox<String> reasonBox = new ComboBox<>();
-    private final Button restrictButton = Ui.button("Zablokuj", this::restrict);
-
-    private final ListView<Restrictable> restrictedList;
-    private final CheckBox areaClear = new CheckBox("Teren wolny od ludzi i przeszkód");
-    private final CheckBox surfaceChecked = new CheckBox("Nawierzchnia i sprzęt sprawdzone");
-    private final CheckBox crewInformed = new CheckBox("Obsługa poinformowana o wznowieniu");
-    private final Label controlInfo = Ui.secondary("");
-    private final Button releaseButton = Ui.primary("Wznów po kontroli", this::release);
-
-    private final BarList current = new BarList("Nie ma teraz żadnych blokad.");
-    private final BarList reasons = new BarList("Nie było jeszcze blokad.");
-    private final Label summary = Ui.secondary("");
+    @FXML
+    private StatTile blocks;
+    @FXML
+    private StatTile holds;
+    @FXML
+    private StatTile open;
+    @FXML
+    private StatTile lost;
+    @FXML
+    private RepairSection repairs;
+    @FXML
+    private ComboBox<Restrictable> targetBox;
+    @FXML
+    private ComboBox<String> reasonBox;
+    @FXML
+    private Button restrictButton;
+    @FXML
+    private ListView<Restrictable> restrictedList;
+    @FXML
+    private CheckBox areaClear;
+    @FXML
+    private CheckBox surfaceChecked;
+    @FXML
+    private CheckBox crewInformed;
+    @FXML
+    private Label controlInfo;
+    @FXML
+    private Button releaseButton;
+    @FXML
+    private BarList current;
+    @FXML
+    private BarList reasons;
+    @FXML
+    private Label summary;
 
     SafetyPanel(Simulation simulation, User user, MapView mapView) {
         super(simulation, user, mapView);
-        repairs = new RepairSection(simulation, mapView, false, fault -> fault instanceof Incident,
+        Ui.load("safety_panel.fxml", this);
+        repairs.connect(simulation, mapView, false, fault -> fault instanceof Incident,
                 fault -> targetBox.setValue(((Incident) fault).getRoad()));
-        restrictedList = Ui.list(110, "Nic nie jest zablokowane.", Restrictable::getName,
+        Ui.setCells(restrictedList, Restrictable::getName,
                 item -> item.getReason() + ", od " + Ui.minutes(simulation.getTime() - item.getRestrictedSince()));
         restrictedList.getSelectionModel().selectedItemProperty().addListener((o, old, item) -> {
             areaClear.setSelected(false);
@@ -54,20 +69,11 @@ class SafetyPanel extends RolePanel {
             }
             refreshControl();
         });
-        for (CheckBox box : List.of(areaClear, surfaceChecked, crewInformed)) {
-            box.setOnAction(e -> refreshControl());
-        }
-        targetBox.setPromptText("Kliknij na mapie albo wybierz z listy");
-        targetBox.setMaxWidth(Double.MAX_VALUE);
         targetBox.valueProperty().addListener((o, old, item) -> {
             mapView.setSelected(item);
             refreshTarget();
         });
-        reasonBox.getItems().setAll("Rozlane paliwo", "Ciało obce na drodze", "Osoba w strefie zakazanej",
-                "Podejrzany bagaż", "Pożar lub dym", "Uszkodzona nawierzchnia", "Kontrola rutynowa");
         reasonBox.getSelectionModel().selectFirst();
-        reasonBox.setMaxWidth(Double.MAX_VALUE);
-        restrictButton.getStyleClass().add("danger");
 
         mapView.setSelection(Set.of(Road.class, Stand.class, Aircraft.class), item -> {
             Restrictable target = (Restrictable) item;
@@ -78,21 +84,10 @@ class SafetyPanel extends RolePanel {
             }
         });
 
-        VBox actions = new VBox(
-                section("Zgłoszone zagrożenia", repairs),
-                section("Blokada lub wstrzymanie obsługi",
-                        Ui.secondary("Wybierz drogę, stanowisko, obsługę samolotu albo całą płytę."),
-                        targetBox, reasonBox, restrictButton),
-                section("Wznowienie po kontroli", restrictedList, areaClear, surfaceChecked, crewInformed,
-                        controlInfo, releaseButton));
-        VBox statistics = new VBox(
-                section("Trwające blokady", Ui.secondary("Czas od założenia blokady"), current),
-                section("Powody blokad", Ui.secondary("Liczba blokad od początku zmiany"), reasons),
-                section("Podsumowanie zmiany", summary));
-        build(new StatTile[]{blocks, holds, open, lost}, actions, statistics);
         refresh();
     }
 
+    @FXML
     private void restrict() {
         Restrictable target = targetBox.getValue();
         if (target != null && !target.isRestricted()) {
@@ -102,6 +97,7 @@ class SafetyPanel extends RolePanel {
         }
     }
 
+    @FXML
     private void release() {
         Restrictable target = restrictedList.getSelectionModel().getSelectedItem();
         if (target != null) {
@@ -118,6 +114,7 @@ class SafetyPanel extends RolePanel {
     }
 
     /** Wznowić można dopiero po odhaczeniu całej kontroli i usunięciu zagrożenia przez ekipę. */
+    @FXML
     private void refreshControl() {
         Restrictable target = restrictedList.getSelectionModel().getSelectedItem();
         boolean checked = areaClear.isSelected() && surfaceChecked.isSelected() && crewInformed.isSelected();

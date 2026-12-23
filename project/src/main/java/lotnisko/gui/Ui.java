@@ -1,20 +1,19 @@
 package lotnisko.gui;
 
 import javafx.collections.ObservableList;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Node;
 import javafx.scene.Scene;
-import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
-import java.util.function.Consumer;
 import java.util.function.Function;
 
 /** Drobne elementy interfejsu wspólne dla wszystkich paneli. */
@@ -22,14 +21,25 @@ final class Ui {
     private Ui() {
     }
 
-    static void applyStyle(Scene scene) {
-        scene.getStylesheets().add(Ui.class.getResource("/lotnisko/style.css").toExternalForm());
+    /**
+     * Wczytuje wygląd z pliku FXML i podłącza do niego kontroler. Panele, które same są
+     * elementami okna, stają się korzeniem swojego pliku (fx:root).
+     */
+    static <T> T load(String file, Object controller) {
+        FXMLLoader loader = new FXMLLoader(Ui.class.getResource("/lotnisko/fxml/" + file));
+        loader.setController(controller);
+        if (controller instanceof Node) {
+            loader.setRoot(controller);
+        }
+        try {
+            return loader.load();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Nie można wczytać okna " + file, e);
+        }
     }
 
-    static Label header(String text) {
-        Label label = new Label(text);
-        label.getStyleClass().add("section-title");
-        return label;
+    static void applyStyle(Scene scene) {
+        scene.getStylesheets().add(Ui.class.getResource("/lotnisko/style.css").toExternalForm());
     }
 
     static Label secondary(String text) {
@@ -40,37 +50,8 @@ final class Ui {
         return label;
     }
 
-    static Button button(String text, Runnable action) {
-        Button button = new Button(text);
-        button.setOnAction(e -> action.run());
-        return button;
-    }
-
-    static Button primary(String text, Runnable action) {
-        Button button = button(text, action);
-        button.getStyleClass().add("primary");
-        return button;
-    }
-
-    static CheckBox checkBox(String text, boolean selected, Consumer<Boolean> action) {
-        CheckBox box = new CheckBox(text);
-        box.setSelected(selected);
-        box.setOnAction(e -> action.accept(box.isSelected()));
-        return box;
-    }
-
-    static Region spacer() {
-        Region region = new Region();
-        HBox.setHgrow(region, Priority.ALWAYS);
-        return region;
-    }
-
-    /** Lista z dwoma wierszami tekstu w każdej pozycji. */
-    static <T> ListView<T> list(double height, String empty, Function<T, String> title, Function<T, String> detail) {
-        ListView<T> list = new ListView<>();
-        list.setPrefHeight(height);
-        list.setMinHeight(height);
-        list.setPlaceholder(secondary(empty));
+    /** Dwa wiersze tekstu w każdej pozycji listy. */
+    static <T> void setCells(ListView<T> list, Function<T, String> title, Function<T, String> detail) {
         list.setCellFactory(view -> new ListCell<>() {
             private final Label first = new Label();
             private final Label second = new Label();
@@ -94,7 +75,6 @@ final class Ui {
                 }
             }
         });
-        return list;
     }
 
     /** Podmienia pozycje listy tylko przy zmianie i zachowuje zaznaczenie. */

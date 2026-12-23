@@ -6,12 +6,12 @@ import lotnisko.simulation.DelayCause;
 import lotnisko.simulation.EnvironmentSimulator;
 import lotnisko.simulation.Simulation;
 import lotnisko.simulation.Statistics;
+import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ProgressBar;
-import javafx.scene.layout.VBox;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,47 +19,56 @@ import java.util.Set;
 
 /** Operator / Technik: wykonywanie zadań własnym pojazdem i zgłaszanie usterek. */
 class OperatorPanel extends RolePanel {
-    private final StatTile done = new StatTile("Moje zadania");
-    private final StatTile working = new StatTile("Czas pracy pojazdu");
-    private final StatTile waiting = new StatTile("Czeka na mój typ pojazdu");
-    private final StatTile broken = new StatTile("Pojazdy z usterką");
-
-    private final ComboBox<Vehicle> vehicleBox = new ComboBox<>();
-    private final Button takeButton = Ui.primary("Przejmij pojazd", this::takeOrGiveBack);
-    private final Label taskInfo = new Label("");
-    private final Label taskHint = Ui.secondary("");
-    private final ProgressBar progress = new ProgressBar(0);
-    private final Button startButton = Ui.primary("Rozpocznij zadanie", this::startTask);
-
-    private final ComboBox<String> faultBox = new ComboBox<>();
-    private final Button faultButton = Ui.button("Zgłoś usterkę", this::reportFault);
-    private final RepairSection repairs;
-    private final ListView<ServiceTask> upcoming;
-
-    private final BarList durations = new BarList("Dane pojawią się po pierwszych zadaniach.");
-    private final BarList fleet = new BarList("Dane pojawią się po pierwszych zadaniach.");
-    private final BarList faults = new BarList("Nie było jeszcze usterek.");
+    @FXML
+    private StatTile done;
+    @FXML
+    private StatTile working;
+    @FXML
+    private StatTile waiting;
+    @FXML
+    private StatTile broken;
+    @FXML
+    private ComboBox<Vehicle> vehicleBox;
+    @FXML
+    private Button takeButton;
+    @FXML
+    private Label taskInfo;
+    @FXML
+    private ProgressBar progress;
+    @FXML
+    private Label taskHint;
+    @FXML
+    private Button startButton;
+    @FXML
+    private ComboBox<String> faultBox;
+    @FXML
+    private Button faultButton;
+    @FXML
+    private RepairSection repairs;
+    @FXML
+    private ListView<ServiceTask> upcoming;
+    @FXML
+    private BarList durations;
+    @FXML
+    private BarList fleet;
+    @FXML
+    private BarList faults;
 
     private Vehicle own;
     private int completedBefore;
 
     OperatorPanel(Simulation simulation, User user, MapView mapView) {
         super(simulation, user, mapView);
+        Ui.load("operator_panel.fxml", this);
         vehicleBox.getItems().setAll(simulation.getVehicles());
-        vehicleBox.setPromptText("Wybierz pojazd z listy lub na mapie");
-        vehicleBox.setMaxWidth(Double.MAX_VALUE);
         vehicleBox.valueProperty().addListener((o, old, vehicle) -> {
             mapView.setSelected(vehicle);
             refresh();
         });
         faultBox.getItems().setAll(EnvironmentSimulator.getFaultTypes());
         faultBox.getSelectionModel().selectFirst();
-        faultBox.setMaxWidth(Double.MAX_VALUE);
-        progress.setMaxWidth(Double.MAX_VALUE);
-        taskInfo.setWrapText(true);
-        faultButton.getStyleClass().add("danger");
-        repairs = new RepairSection(simulation, mapView, false, fault -> fault instanceof Vehicle, fault -> { });
-        upcoming = Ui.list(120, "Żadne zadanie nie czeka.", ServiceTask::toString,
+        repairs.connect(simulation, mapView, false, fault -> fault instanceof Vehicle, fault -> { });
+        Ui.setCells(upcoming, ServiceTask::toString,
                 task -> "Czeka " + Ui.minutes(task.getWaitingTime()) + " - "
                         + simulation.getScheduler().getWaitingCause(task));
 
@@ -69,20 +78,10 @@ class OperatorPanel extends RolePanel {
             }
         });
 
-        VBox actions = new VBox(
-                section("Mój pojazd", vehicleBox, takeButton),
-                section("Bieżące zadanie", taskInfo, progress, taskHint, startButton),
-                section("Usterka mojego pojazdu", faultBox, faultButton),
-                section("Zepsute pojazdy", repairs),
-                section("Kolejne zadania dla tego typu pojazdu", upcoming));
-        VBox statistics = new VBox(
-                section("Średni czas zadania", Ui.secondary("W nawiasie norma czasowa"), durations),
-                section("Wykonane zadania według pojazdu", fleet),
-                section("Usterki według pojazdu", faults));
-        build(new StatTile[]{done, working, waiting, broken}, actions, statistics);
         refresh();
     }
 
+    @FXML
     private void takeOrGiveBack() {
         if (own != null) {
             giveBack();
@@ -105,6 +104,7 @@ class OperatorPanel extends RolePanel {
         mapView.setOwnVehicle(null);
     }
 
+    @FXML
     private void startTask() {
         if (own != null && own.getStatus() == VehicleStatus.WAITING_FOR_OPERATOR) {
             simulation.startTask(own);
@@ -112,6 +112,7 @@ class OperatorPanel extends RolePanel {
         }
     }
 
+    @FXML
     private void reportFault() {
         if (own != null) {
             simulation.reportFault(own, faultBox.getValue());
