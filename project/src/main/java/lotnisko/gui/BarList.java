@@ -11,7 +11,7 @@ import javafx.scene.layout.VBox;
 import java.util.List;
 
 /** Wykres słupkowy poziomy: podpis, słupek i wartość w jednym wierszu. */
-class BarList extends VBox {
+public class BarList extends VBox {
     private static final double LABEL_WIDTH = 150;
     private static final double BAR_WIDTH = 115;
 
@@ -50,12 +50,20 @@ class BarList extends VBox {
         }
     }
 
-    private final Label empty;
+    private final Label empty = Ui.secondary("");
 
-    BarList(String emptyText) {
+    public BarList() {
         super(7);
-        empty = Ui.secondary(emptyText);
         getChildren().add(empty);
+    }
+
+    public String getEmptyText() {
+        return empty.getText();
+    }
+
+    /** Tekst pokazywany, gdy nie ma żadnych danych. */
+    public void setEmptyText(String text) {
+        empty.setText(text);
     }
 
     void setBars(List<Bar> bars) {

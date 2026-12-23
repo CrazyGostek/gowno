@@ -8,14 +8,13 @@ import lotnisko.simulation.EventLevel;
 import lotnisko.simulation.Simulation;
 import lotnisko.simulation.SimulationEvent;
 import lotnisko.simulation.SimulationListener;
-import javafx.geometry.Pos;
+import javafx.fxml.FXML;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.Screen;
@@ -30,11 +29,24 @@ class DashboardWindow implements SimulationListener {
     private final MapView mapView;
     private final RolePanel panel;
 
-    private final Label clock = new Label();
-    private final Label weather = new Label();
-    private final Label traffic = new Label();
-    private final Label alarm = new Label();
-    private final ListView<SimulationEvent> log = new ListView<>();
+    @FXML
+    private BorderPane root;
+    @FXML
+    private VBox mapSide;
+    @FXML
+    private Label role;
+    @FXML
+    private Label userName;
+    @FXML
+    private Label clock;
+    @FXML
+    private Label weather;
+    @FXML
+    private Label traffic;
+    @FXML
+    private Label alarm;
+    @FXML
+    private ListView<SimulationEvent> log;
 
     DashboardWindow(AirportApp app, Simulation simulation, User user) {
         this.app = app;
@@ -43,16 +55,13 @@ class DashboardWindow implements SimulationListener {
         mapView = new MapView(simulation);
         panel = createPanel();
 
+        Ui.load("main_window.fxml", this);
+        role.setText(user.role().toString());
+        userName.setText(user.displayName());
         VBox.setVgrow(mapView, Priority.ALWAYS);
-        VBox left = new VBox(8, mapView, Ui.header("Dziennik zdarzeń"), log);
-        left.getStyleClass().add("map-side");
-        createLog();
-        alarm.getStyleClass().add("alarm");
-        alarm.setMaxWidth(Double.MAX_VALUE);
-
-        BorderPane root = new BorderPane(left);
-        root.setTop(new VBox(createTopBar(), alarm));
+        mapSide.getChildren().add(0, mapView);
         root.setRight(panel);
+        createLog();
 
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
         Scene scene = new Scene(root, Math.min(1420, screen.getWidth() - 20), Math.min(860, screen.getHeight() - 50));
@@ -79,21 +88,7 @@ class DashboardWindow implements SimulationListener {
         };
     }
 
-    private HBox createTopBar() {
-        Label role = new Label(user.role().toString());
-        role.getStyleClass().add("role");
-        clock.getStyleClass().add("clock");
-        HBox bar = new HBox(18, role, clock, weather, traffic, Ui.spacer(), Ui.secondary(user.displayName()),
-                Ui.button("Zaloguj kolejną osobę", app::showLogin), Ui.button("Wyloguj", this::logout));
-        bar.setAlignment(Pos.CENTER_LEFT);
-        bar.getStyleClass().add("top-bar");
-        return bar;
-    }
-
     private void createLog() {
-        log.setPrefHeight(130);
-        log.setMinHeight(130);
-        log.getStyleClass().add("log");
         log.setCellFactory(view -> new ListCell<>() {
             @Override
             protected void updateItem(SimulationEvent event, boolean empty) {
@@ -164,6 +159,12 @@ class DashboardWindow implements SimulationListener {
         stage.show();
     }
 
+    @FXML
+    private void loginAnother() {
+        app.showLogin();
+    }
+
+    @FXML
     private void logout() {
         app.closeDashboard(this);
     }
